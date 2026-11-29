@@ -17,6 +17,21 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400..700;1,400..600&display=swap" rel="stylesheet">
 <script>
+// Refresh app: drop saved copies and the browser's cached files, then load the newest version.
+// The login, theme and anything you were in the middle of stay.
+async function refreshApp(dropPrefixes){
+  try{ Object.keys(localStorage).forEach(k => { if(dropPrefixes.some(p => k.startsWith(p))) localStorage.removeItem(k) }) }catch(e){}
+  try{ if(window.caches) for(const k of await caches.keys()) await caches.delete(k) }catch(e){}
+  try{ if(navigator.serviceWorker) for(const r of await navigator.serviceWorker.getRegistrations()) await r.unregister() }catch(e){}
+  const urls = new Set([location.pathname]);
+  try{ performance.getEntriesByType('resource').forEach(e => { const u = new URL(e.name); if(u.origin === location.origin && !u.pathname.startsWith('/api/')) urls.add(u.pathname + u.search) }) }catch(e){}
+  await Promise.all([...urls].map(u => fetch(u, { cache: 'reload', credentials: 'same-origin' }).catch(() => {})));
+  const q = new URLSearchParams(location.search); q.set('fresh', Date.now());
+  location.replace(location.pathname + '?' + q + location.hash);
+}
+// tidy the address after a refresh
+(function(){ try{ const q = new URLSearchParams(location.search); if(q.has('fresh')){ q.delete('fresh'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash) } }catch(e){} })();
+
 // pick light or dark before anything paints (Light / Dark / Auto, like Home Board)
 (function(){
   var m = ''; try{ m = localStorage.getItem('recipes-theme') || '' }catch(e){}
@@ -365,6 +380,7 @@ li.dragging .row{transition:none}
   <div class="seg" id="themeSeg"><button data-m="light">Light</button><button data-m="dark">Dark</button><button data-m="">Auto</button></div>
   <h3 class="label" style="margin-top:20px">Recipes</h3>
   <button class="mitem" id="mTabs">Edit tabs</button>
+  <button class="mitem" id="mFresh">Refresh app</button>
   <button class="mitem" id="mOut">Sign out</button>
   <div class="who" id="mWho"></div>
 </div>
@@ -934,6 +950,7 @@ function applyTheme(){
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 $('mTabs').onclick = () => { closeMenu(); openTabEd() };
 $('mOut').onclick = () => { closeMenu(); signOut() };
+$('mFresh').onclick = () => { $('mFresh').textContent = 'Refreshing…'; refreshApp(['recipes-cache:', 'recipes-fam:']) };
 
 /* ---------- search ---------- */
 $('q').addEventListener('input', e => { S.q = e.target.value; $('pageEl').scrollTop = 0; render() });

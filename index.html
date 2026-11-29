@@ -14,6 +14,21 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#e4e5e8">
 <script>
+// Refresh app: drop saved copies and the browser's cached files, then load the newest version.
+// The login, theme and anything you were in the middle of stay.
+async function refreshApp(dropPrefixes){
+  try{ Object.keys(localStorage).forEach(k => { if(dropPrefixes.some(p => k.startsWith(p))) localStorage.removeItem(k) }) }catch(e){}
+  try{ if(window.caches) for(const k of await caches.keys()) await caches.delete(k) }catch(e){}
+  try{ if(navigator.serviceWorker) for(const r of await navigator.serviceWorker.getRegistrations()) await r.unregister() }catch(e){}
+  const urls = new Set([location.pathname]);
+  try{ performance.getEntriesByType('resource').forEach(e => { const u = new URL(e.name); if(u.origin === location.origin && !u.pathname.startsWith('/api/')) urls.add(u.pathname + u.search) }) }catch(e){}
+  await Promise.all([...urls].map(u => fetch(u, { cache: 'reload', credentials: 'same-origin' }).catch(() => {})));
+  const q = new URLSearchParams(location.search); q.set('fresh', Date.now());
+  location.replace(location.pathname + '?' + q + location.hash);
+}
+// tidy the address after a refresh
+(function(){ try{ const q = new URLSearchParams(location.search); if(q.has('fresh')){ q.delete('fresh'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash) } }catch(e){} })();
+
   // Set light/dark and the colour theme before anything draws.
   // "homeboard-theme" = light | dark (missing = follow the phone). "homeboard-skin" = colour theme.
   (function () {
@@ -205,6 +220,8 @@ body::before {
 
 #more .acct { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; }
 #more .acct span { color: var(--muted); font-size: 14px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#more .signout.refresh { color: var(--ink); }
+#more .refresh-hint { margin: 6px 4px 0; font-size: 12.5px; color: var(--muted); }
 #more .signout { display: block; width: 100%; border: 0; border-radius: 12px; background: var(--card, var(--chip)); color: var(--ash); font: inherit; font-size: 16px; font-weight: 700; padding: 14px; cursor: pointer; }
 #more .acct button { flex: none; border: 0; border-radius: 10px; background: var(--chip); color: var(--ash); font: inherit; font-size: 15px; font-weight: 700; padding: 8px 14px; cursor: pointer; }
 
@@ -855,6 +872,9 @@ body.joining #gateForm, body.homeless #gateForm, body:not(.joining) #joinForm, b
     </div>
     <h3>Theme</h3>
     <div class="skins" id="skinList"></div>
+    <h3>App</h3>
+    <button class="signout refresh" id="refreshApp">Refresh app</button>
+    <p class="refresh-hint">Clears saved copies and loads the newest version. You stay signed in.</p>
     <h3>Account</h3>
     <button class="signout" id="signOut">Sign out</button>
   </div>
@@ -2625,6 +2645,9 @@ body.joining #gateForm, body.homeless #gateForm, body:not(.joining) #joinForm, b
       y0 = null;
     });
   })();
+  document.getElementById("refreshApp").addEventListener("click", function () {
+    this.textContent = "Refreshing…"; this.disabled = true; refreshApp(["hb-cache:"]);
+  });
   document.getElementById("signOut").addEventListener("click", function () {
     if (!confirm("Sign out of Home Board on this phone?")) return;
     closeMore(); db.auth.signOut();

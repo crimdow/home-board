@@ -61,6 +61,9 @@ The Kildow family's home-screen web app (Ash, Ben, Stella, Evie). This repo also
 - Served like recipes: Caddy rewrites to `/scores` on PocketBase. Behind Cloudflare Access "Family apps" with the other sites.
 - Icon: amber scorepad with tally marks.
 
+## Refresh app (every family app)
+- Each app has **Refresh app** in its settings (Home Board: More → App; Recipes and Scores: ☰). `refreshApp(prefixes)` (in the first `<script>`) drops the app's saved copies (`hb-cache:`, `recipes-cache:`/`recipes-fam:`; none in Scores, so the current game stays), clears Cache Storage and any service worker, re-downloads the page and every same-origin file it loaded with `cache: 'reload'`, then reloads with `?fresh=` (removed from the address on load). Login and settings stay.
+
 ## Shared helpers (in `index.html`)
 - `HB.swipeable(el, onDelete)`: swipe a row left to show Delete; a full swipe deletes.
 - `HB.deleteWithUndo`: shows the Undo bar.
