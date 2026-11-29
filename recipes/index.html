@@ -320,6 +320,7 @@ li.dragging .row{transition:none}
     <div class="fld"><span class="label">Photos &amp; files</span><div class="phgrid" id="ePhotos"></div>
       <div class="hint">Photos, PDFs or documents, like a scanned recipe.</div>
       <input id="eFile" type="file" accept="image/*,application/pdf,.pdf,.doc,.docx,.txt,.rtf" multiple hidden></div>
+    <label class="fld"><span class="label">From (link)</span><input id="eSrc" type="url" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="https://"></label>
     <label class="fld"><span class="label">Name</span><input id="eName" type="text" autocomplete="off" placeholder="Mom’s Lasagna"></label>
     <div class="share" id="eShare" hidden><div><b>Family recipe</b><span>Everyone in the family can see it, comment and make changes. Off: only your household.</span></div><button type="button" class="toggle" id="eFam" aria-pressed="false" aria-label="Family recipe"></button></div>
     <div class="fld"><span class="label">Tabs</span><div class="tabrow" id="eTabs"></div></div>
@@ -331,7 +332,6 @@ li.dragging .row{transition:none}
     <div class="fld" style="margin-top:-6px"><div class="phgrid" id="eNPhotos"></div>
       <div class="hint">Photos for the notes, like the original handwritten card.</div>
       <input id="eNFile" type="file" accept="image/*" multiple hidden></div>
-    <label class="fld"><span class="label">From (link)</span><input id="eSrc" type="url" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="https://"></label>
     <button class="danger" id="eDelete" hidden>Delete this recipe</button>
   </div>
 </section>
