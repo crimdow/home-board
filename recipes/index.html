@@ -163,6 +163,14 @@ li.dragging .row{transition:none}
 .ph button{position:absolute;top:-6px;right:-6px;width:26px;height:26px;border-radius:13px;border:0;background:var(--btn);color:var(--on-btn);font-size:15px;line-height:1}
 .ph.add{border:1.5px dashed var(--muted);background:transparent;display:grid;place-items:center;color:var(--muted);font-size:28px}
 .ph.busy{opacity:.5}
+.ph.doc{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;background:var(--field);border:1px solid var(--hair);color:var(--ink)}
+.ph.doc svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.ph.doc span{font-size:10.5px;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft)}
+.files{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.file{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--field);color:var(--ink);text-decoration:none}
+.file svg{width:26px;height:26px;flex:none;fill:none;stroke:var(--red);stroke-width:1.6;stroke-linejoin:round}
+.file b{flex:1;min-width:0;font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file i{font-style:normal;font-size:13px;color:var(--muted);flex:none}
 .danger{margin-top:20px;border:0;background:transparent;color:var(--red);font-size:16px;font-weight:600;padding:10px 0}
 
 /* tab editor */
@@ -285,6 +293,7 @@ li.dragging .row{transition:none}
     <div class="chips" id="rChips"></div>
     <div class="fam" id="rFam" hidden></div>
     <div class="photos" id="rPhotos"></div>
+    <div class="files" id="rFiles" hidden></div>
     <div class="rbody" id="rBody"></div>
     <div class="cmts" id="rCmts">
       <h4 class="label" id="cHead">Comments</h4>
@@ -308,6 +317,9 @@ li.dragging .row{transition:none}
     <button class="pill red" id="eSave">Save</button>
   </div>
   <div class="sheetpage scroll" id="ePage">
+    <div class="fld"><span class="label">Photos &amp; files</span><div class="phgrid" id="ePhotos"></div>
+      <div class="hint">Photos, PDFs or documents, like a scanned recipe.</div>
+      <input id="eFile" type="file" accept="image/*,application/pdf,.pdf,.doc,.docx,.txt,.rtf" multiple hidden></div>
     <label class="fld"><span class="label">Name</span><input id="eName" type="text" autocomplete="off" placeholder="Mom’s Lasagna"></label>
     <div class="share" id="eShare" hidden><div><b>Family recipe</b><span>Everyone in the family can see it, comment and make changes. Off: only your household.</span></div><button type="button" class="toggle" id="eFam" aria-pressed="false" aria-label="Family recipe"></button></div>
     <div class="fld"><span class="label">Tabs</span><div class="tabrow" id="eTabs"></div></div>
@@ -320,8 +332,6 @@ li.dragging .row{transition:none}
       <div class="hint">Photos for the notes, like the original handwritten card.</div>
       <input id="eNFile" type="file" accept="image/*" multiple hidden></div>
     <label class="fld"><span class="label">From (link)</span><input id="eSrc" type="url" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="https://"></label>
-    <div class="fld"><span class="label">Photos</span><div class="phgrid" id="ePhotos"></div>
-      <input id="eFile" type="file" accept="image/*" multiple hidden></div>
     <button class="danger" id="eDelete" hidden>Delete this recipe</button>
   </div>
 </section>
@@ -414,6 +424,10 @@ function toRec(it){
     tags: it.tags, photos: it.photos, note_photos: it.note_photos || [], updated_at: new Date().toISOString() };
 }
 const photoUrl = p => p.path || '';
+// photos show as pictures; anything else (PDF, Word, text) shows as a file to open
+const isImg = p => /^image\//.test(p.type || 'image/') && !/\.(pdf|docx?|txt|rtf)$/i.test(p.name || '');
+const DOC_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.5h8l4.5 4.5v14.5h-12.5z"/><path d="M14 2.5V7h4.5M9 12h6M9 15.5h6M9 19h4"/></svg>';
+const extOf = p => ((p.name || '').match(/\.([a-z0-9]{1,5})$/i) || [, (p.type || '').split('/').pop() || 'file'])[1].toUpperCase();
 
 /* ---------- tabs: the family's list, kept in app_settings ---------- */
 function allTabs(){
@@ -460,7 +474,7 @@ function render(){
   const ul = $('list'); ul.textContent = '';
   list.forEach(r => {
     const li = el('li'), row = el('button', 'row'); row.type = 'button';
-    const th = el('span', 'thumb'), p = r.photos.find(f => /^image/.test(f.type || 'image') && photoUrl(f));
+    const th = el('span', 'thumb'), p = r.photos.find(f => isImg(f) && photoUrl(f));
     if(p){ th.classList.add('photo'); th.style.backgroundImage = 'url("' + photoUrl(p).replace(/"/g, '%22') + '")' } else th.textContent = (r.name.trim()[0] || '·').toUpperCase();
     const tx = el('span', 'rtext'), nm = el('span', 'rname', r.name || 'Untitled'); tx.append(nm);
     if(r.family){ const h = el('span', 'heart', '♥'); h.setAttribute('aria-label', 'Family recipe'); nm.append(h) }
@@ -596,7 +610,14 @@ function paintReader(){
   const fam = $('rFam'); fam.textContent = ''; fam.hidden = !r.family;
   if(r.family){ fam.append(el('b', '', '♥ Family recipe'), el('span', '', (r.added_by ? 'added by ' + r.added_by + ' · ' : '') + 'everyone can see it')) }
   const ph = $('rPhotos'); ph.textContent = '';
-  r.photos.filter(p => /^image/.test(p.type || 'image') && photoUrl(p)).forEach(p => { const i = el('img'); i.src = photoUrl(p); i.alt = ''; i.loading = 'lazy'; i.onclick = () => view(i.src); ph.appendChild(i) });
+  r.photos.filter(p => isImg(p) && photoUrl(p)).forEach(p => { const i = el('img'); i.src = photoUrl(p); i.alt = ''; i.loading = 'lazy'; i.onclick = () => view(i.src); ph.appendChild(i) });
+  const fl = $('rFiles'); fl.textContent = '';
+  const docs = r.photos.filter(p => !isImg(p) && photoUrl(p)); fl.hidden = !docs.length;
+  docs.forEach(p => {
+    const a = el('a', 'file'); a.href = photoUrl(p); a.target = '_blank'; a.rel = 'noopener';
+    a.innerHTML = DOC_ICON; a.append(el('b', '', p.name || 'File'), el('i', '', 'Open'));
+    fl.append(a);
+  });
   ph.hidden = !ph.children.length;
   const body = $('rBody'); body.textContent = '';
   const ing = r.ingredients.split('\n').map(l => l.trim()).filter(Boolean);
@@ -765,13 +786,15 @@ function paintEdTabs(){
 function paintEdPhotos(){
   const box = $('ePhotos'); box.textContent = '';
   S.edit.photos.forEach((p, i) => {
-    const d = el('div', 'ph'); d.style.backgroundImage = 'url("' + photoUrl(p).replace(/"/g, '%22') + '")';
-    const x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove photo');
+    const d = el('div', 'ph');
+    if(isImg(p)) d.style.backgroundImage = 'url("' + photoUrl(p).replace(/"/g, '%22') + '")';
+    else { d.classList.add('doc'); d.innerHTML = DOC_ICON; d.append(el('span', '', extOf(p))); d.title = p.name || '' }
+    const x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + (isImg(p) ? 'photo' : 'file'));
     x.onclick = () => { S.edit.photos.splice(i, 1); paintEdPhotos() };
     d.appendChild(x); box.appendChild(d);
   });
   (S.edit.uploading || []).forEach(() => box.appendChild(el('div', 'ph busy')));
-  const add = el('button', 'ph add', '+'); add.type = 'button'; add.setAttribute('aria-label', 'Add a photo');
+  const add = el('button', 'ph add', '+'); add.type = 'button'; add.setAttribute('aria-label', 'Add a photo or file');
   add.onclick = () => $('eFile').click(); box.appendChild(add);
 }
 $('eFam').onclick = () => { S.edit.family = !S.edit.family; $('eFam').setAttribute('aria-pressed', String(S.edit.family)) };
@@ -801,8 +824,10 @@ $('eNFile').onchange = async e => {
     ed.nUploading.shift(); if(S.edit === ed) paintEdNPhotos();
   }
 };
+const OKFILE = f => /^image\//.test(f.type) || /^(application\/(pdf|msword|rtf|vnd\.openxmlformats-officedocument\.wordprocessingml\.document)|text\/(plain|rtf))$/.test(f.type) || /\.(pdf|docx?|txt|rtf)$/i.test(f.name);
 $('eFile').onchange = async e => {
-  const files = [...e.target.files].filter(f => /^image\//.test(f.type)); e.target.value = '';
+  const all = [...e.target.files], files = all.filter(OKFILE); e.target.value = '';
+  if(files.length < all.length) toast('Only photos, PDFs, Word and text files can be added.');
   const ed = S.edit; ed.uploading = (ed.uploading || []).concat(files.map(f => f.name)); paintEdPhotos();
   for(const f of files){
     try{
