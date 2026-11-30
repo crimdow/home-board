@@ -277,26 +277,29 @@ li.dragging .row{transition:none}
 .crop .acts button{flex:1;border:0;border-radius:14px;font-size:16px;font-weight:600;padding:13px 0;background:rgba(255,255,255,.14);color:#fff}
 .crop .acts .save{background:#fff;color:#111}
 .crop .acts button:disabled{opacity:.5}
-.ph .edit{position:absolute;left:5px;bottom:5px;border:0;border-radius:8px;background:rgba(20,20,24,.62);color:#fff;font-size:11px;font-weight:600;padding:3px 6px}
+.ph button.edit{top:auto;bottom:-6px;display:grid;place-items:center;padding:0}
+.ph button.edit svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 /* PDFs open inside the app */
 .pdfv{position:fixed;inset:0;z-index:65;background:#3a3434;display:flex;flex-direction:column;color:#fff}
-.pdfv .pbar{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 10px;background:#241f1f}
+.pdfv .pbar{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 24px) 12px 10px;background:#241f1f}   /* clear of the iPhone's blur at the top */
 .pdfv .pbar b{flex:1;min-width:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
 .pdfv .pbar button,.pdfv .pbar a{flex:none;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:14px;font-weight:600;padding:8px 13px;text-decoration:none}
 .pdfv .pbar .done{background:#fff;color:#111}
-.pdfv .pages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 10px calc(env(safe-area-inset-bottom,0px) + 20px);touch-action:pan-x pan-y}
+.pdfv .pages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 10px calc(env(safe-area-inset-bottom,0px) + 20px)}
+.pdfv .inner{width:max-content;min-width:100%;transform-origin:0 0}
 .pdfv .pg{margin:0 auto 12px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35)}
-.pdfv .pg canvas{display:block;width:100%;height:100%}
+.pdfv .pg{position:relative}
+.pdfv .pg canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 .pdfv .msg{text-align:center;margin-top:30vh;opacity:.8;font-size:15px}
 
 /* full-screen photo */
-.viewer{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);overflow:auto;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s;-webkit-overflow-scrolling:touch}
+.viewer{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.94);overflow:hidden;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s;touch-action:none}
 .viewer.on{opacity:1;visibility:visible;transition:opacity .2s}
-.viewer img{max-width:100%;max-height:100%;object-fit:contain}
-.viewer.big{display:block}
-.viewer.big img{max-width:none;max-height:none;width:250%}
-.viewer .vx{position:fixed;top:calc(env(safe-area-inset-top,0px) + 18px);right:14px;width:40px;height:40px;border:0;border-radius:20px;background:rgba(255,255,255,.18);color:#fff;font-size:20px}
-.viewer .vh{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);text-align:center;color:rgba(255,255,255,.7);font-size:13px;pointer-events:none}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain;transform-origin:50% 50%;will-change:transform;user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none}
+.viewer img.ease{transition:transform .22s ease}
+.viewer .vx{position:fixed;z-index:2;top:calc(env(safe-area-inset-top,0px) + 30px);right:14px;width:40px;height:40px;border:0;border-radius:20px;background:rgba(20,20,24,.62);box-shadow:0 0 0 1px rgba(255,255,255,.25);color:#fff;font-size:20px}
+.viewer.zoomed .vh{opacity:0}
+.viewer .vh{transition:opacity .2s;position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);text-align:center;color:rgba(255,255,255,.7);font-size:13px;pointer-events:none}
 
 @media (min-width:700px){
   .book,.sheetpage{max-width:760px;width:100%;margin-left:auto;margin-right:auto}
@@ -417,7 +420,7 @@ li.dragging .row{transition:none}
   <div class="who" id="mWho"></div>
 </div>
 
-<div class="viewer" id="viewer" aria-label="Photo"><img id="vImg" alt=""><button class="vx" id="vClose" aria-label="Close">×</button><div class="vh">Tap the photo to zoom</div></div>
+<div class="viewer" id="viewer" aria-label="Photo"><img id="vImg" alt=""><button class="vx" id="vClose" aria-label="Close">×</button><div class="vh">Pinch to zoom · double-tap</div></div>
 
 <div class="undo" id="undo" hidden><span id="undoMsg"></span><button id="undoBtn">Undo</button></div>
 <div class="toast" id="toast" hidden></div>
@@ -822,7 +825,8 @@ $('cSend').onclick = async () => {
 
 /* ---------- crop a photo (makes a new, cropped copy; the original file is left alone) ---------- */
 function addCropBtn(d, list, i, repaint){
-  const b = el('button', 'edit', 'Crop'); b.type = 'button'; b.setAttribute('aria-label', 'Crop or turn this photo');
+  const b = el('button', 'edit'); b.type = 'button'; b.setAttribute('aria-label', 'Crop or turn this photo');
+  b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>';
   b.onclick = e => { e.stopPropagation(); cropPhoto(list[i], np => { const was = list[i]; list[i] = np;
     if(S.edit.newPhotos.includes(was.id)) pb.collection('binder_files').delete(was.id).catch(() => {});   // a copy made in this edit isn't needed any more
     S.edit.newPhotos.push(np.id); repaint() }) };
@@ -907,10 +911,10 @@ function cropPhoto(p, done){
 let pdfLib = null;
 async function openPdf(p){
   const box = el('div', 'pdfv'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', p.name || 'PDF');
-  box.innerHTML = `<div class="pbar"><button type="button" class="done">Done</button><b></b><button type="button" class="zm" aria-label="Zoom">Zoom</button><a target="_blank" rel="noopener">Open</a></div><div class="pages"><p class="msg">Opening…</p></div>`;
+  box.innerHTML = `<div class="pbar"><button type="button" class="done">Done</button><b></b><button type="button" class="zm" aria-label="Zoom">Zoom</button><a target="_blank" rel="noopener">Open</a></div><div class="pages"><div class="inner"><p class="msg">Opening…</p></div></div>`;
   box.querySelector('b').textContent = p.name || 'PDF'; box.querySelector('a').href = photoUrl(p);
   document.body.append(box);
-  const pages = box.querySelector('.pages'); let alive = true, zoom = 1, doc = null, io = null, task = null;
+  const pages = box.querySelector('.pages'), inner = box.querySelector('.inner'); let alive = true, zoom = 1, doc = null, io = null, task = null;
   box.querySelector('.done').onclick = () => { alive = false; io && io.disconnect(); try{ task && task.destroy() }catch(e){} box.remove() };
   try{
     if(!pdfLib){ pdfLib = await import('./pdfjs/pdf.min.js'); pdfLib.GlobalWorkerOptions.workerSrc = new URL('./pdfjs/pdf.worker.min.js', location.href).href }
@@ -918,17 +922,22 @@ async function openPdf(p){
       wasmUrl: new URL('./pdfjs/wasm/', location.href).href, isEvalSupported: false });
     doc = await task.promise;
     if(!alive) return;
-  }catch(err){ pages.innerHTML = '<p class="msg">Couldn’t open this PDF here. Tap Open to see it in Safari.</p>'; return }
+  }catch(err){ inner.innerHTML = '<p class="msg">Couldn’t open this PDF here. Tap Open to see it in Safari.</p>'; return }
   const sizes = [];
   for(let n = 1; n <= doc.numPages; n++){ const pg = await doc.getPage(n); sizes.push(pg.getViewport({ scale: 1 })) }
   function layout(){
     if(!alive) return;
-    pages.textContent = ''; io && io.disconnect();
-    const avail = pages.clientWidth - 20, k = Math.min(devicePixelRatio || 1, 2);
-    io = new IntersectionObserver(es => es.forEach(en => { if(en.isIntersecting && !en.target.dataset.done){ en.target.dataset.done = '1'; draw(en.target) } }), { root: pages, rootMargin: '600px 0px' });
+    io && io.disconnect();
+    if(!inner.querySelector('.pg')) inner.textContent = '';
+    const avail = pages.clientWidth - 20;
+    io = new IntersectionObserver(es => es.forEach(en => { if(en.isIntersecting && !en.target.dataset.done){ en.target.dataset.done = '1'; draw(en.target) } }), { root: pages, rootMargin: '600px 600px' });
     sizes.forEach((v, i) => {
-      const w = avail * zoom, h = w * v.height / v.width, d = el('div', 'pg');
-      d.style.width = w + 'px'; d.style.height = h + 'px'; d.dataset.n = i + 1; d.dataset.k = k; pages.append(d); io.observe(d);
+      const w = avail * zoom, h = w * v.height / v.width;
+      let d = inner.children[i];
+      if(!d){ d = el('div', 'pg'); d.dataset.n = i + 1; inner.append(d) }
+      d.style.width = w + 'px'; d.style.height = h + 'px';
+      d.dataset.k = Math.min(devicePixelRatio || 1, 2, 3000 / w);   // keep each page picture a sensible size
+      delete d.dataset.done; io.observe(d);   // the old picture stays (stretched) until the sharper one is ready
     });
   }
   async function draw(d){
@@ -937,22 +946,98 @@ async function openPdf(p){
       const v = pg.getViewport({ scale: w / pg.getViewport({ scale: 1 }).width * k });
       const c = document.createElement('canvas'); c.width = Math.floor(v.width); c.height = Math.floor(v.height);
       await pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
-      if(alive && d.isConnected) d.append(c);
+      if(alive && d.isConnected){ d.querySelectorAll('canvas').forEach(o => o.remove()); d.append(c) }
     }catch(e){}
   }
-  box.querySelector('.zm').onclick = () => { zoom = zoom >= 2 ? 1 : zoom + .5; box.querySelector('.zm').textContent = zoom === 1 ? 'Zoom' : zoom + '×';
-    const f = pages.scrollTop / Math.max(1, pages.scrollHeight); layout(); pages.scrollTop = f * pages.scrollHeight };
+  const zbtn = box.querySelector('.zm');
+  // zoom to z, keeping the spot under (sx, sy) (screen point inside the page area) where it is
+  function zoomTo(z, sx, sy){
+    z = Math.max(1, Math.min(4, z)); const f = z / zoom, r = pages.getBoundingClientRect();
+    const px = sx - r.left, py = sy - r.top, cx = pages.scrollLeft + px, cy = pages.scrollTop + py;
+    zoom = z; layout(); pages.scrollLeft = cx * f - px; pages.scrollTop = cy * f - py;
+    zbtn.textContent = zoom <= 1.01 ? 'Zoom' : (Math.round(zoom * 10) / 10) + '×';
+  }
+  zbtn.onclick = () => { const r = pages.getBoundingClientRect(); zoomTo(zoom >= 2 ? 1 : zoom + .5, r.left + r.width / 2, r.top + r.height / 2) };
+  // pinch with two fingers; one finger scrolls as usual; double-tap zooms in or back out
+  let pin = null, lastTap = 0;
+  pages.addEventListener('touchstart', e => {
+    if(e.touches.length === 2){
+      const [a, b] = e.touches, r = pages.getBoundingClientRect(), mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+      pin = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, mx, my, s: 1 };
+      inner.style.transformOrigin = (pages.scrollLeft + mx - r.left - 10) + 'px ' + (pages.scrollTop + my - r.top - 12) + 'px';
+    } else if(e.touches.length === 1){
+      const t = Date.now(), x = e.touches[0].clientX, y = e.touches[0].clientY;
+      if(t - lastTap < 300){ e.preventDefault(); zoomTo(zoom > 1.01 ? 1 : 2, x, y); lastTap = 0 } else lastTap = t;
+    }
+  }, { passive: false });
+  pages.addEventListener('touchmove', e => {
+    if(!pin || e.touches.length < 2) return; e.preventDefault();
+    const [a, b] = e.touches, s = Math.max(1 / zoom, Math.min(4 / zoom, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pin.d));
+    pin.s = s; inner.style.transform = 'scale(' + s + ')';
+  }, { passive: false });
+  const endPinch = e => {
+    if(!pin || e.touches.length >= 2) return;
+    const p0 = pin; pin = null; inner.style.transform = ''; lastTap = 0;
+    if(Math.abs(p0.s - 1) > .02) zoomTo(zoom * p0.s, p0.mx, p0.my);
+  };
+  pages.addEventListener('touchend', endPinch); pages.addEventListener('touchcancel', endPinch);
+  pages.addEventListener('wheel', e => { if(!e.ctrlKey) return; e.preventDefault(); zoomTo(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX, e.clientY) }, { passive: false });
   layout();
 }
 
 /* ---------- full-screen photo ---------- */
-function view(src){ $('vImg').src = src; $('viewer').classList.remove('big'); $('viewer').classList.add('on') }
-$('vClose').onclick = e => { e.stopPropagation(); $('viewer').classList.remove('on') };
-$('vImg').onclick = e => {
-  e.stopPropagation(); const v = $('viewer'), big = !v.classList.contains('big'); v.classList.toggle('big', big);
-  if(big){ const im = $('vImg'); requestAnimationFrame(() => { v.scrollLeft = (im.offsetWidth - v.clientWidth) / 2; v.scrollTop = Math.max(0, (im.offsetHeight - v.clientHeight) / 2) }) }
-};
-$('viewer').onclick = () => $('viewer').classList.remove('on');
+const VZ = { s: 1, x: 0, y: 0 };
+function vApply(ease){
+  const im = $('vImg'), vw = innerWidth, vh = innerHeight;
+  // keep the picture covering the screen once it's bigger than it, and centred while it's smaller
+  const mx = Math.max(0, (im.offsetWidth * VZ.s - vw) / 2), my = Math.max(0, (im.offsetHeight * VZ.s - vh) / 2);
+  VZ.x = Math.max(-mx, Math.min(mx, VZ.x)); VZ.y = Math.max(-my, Math.min(my, VZ.y));
+  im.classList.toggle('ease', !!ease);
+  im.style.transform = 'translate(' + VZ.x + 'px,' + VZ.y + 'px) scale(' + VZ.s + ')';
+  $('viewer').classList.toggle('zoomed', VZ.s > 1.01);
+}
+function view(src){ VZ.s = 1; VZ.x = VZ.y = 0; $('vImg').src = src; vApply(); $('viewer').classList.add('on') }
+function vClose(){ $('viewer').classList.remove('on') }
+$('vClose').onclick = e => { e.stopPropagation(); vClose() };
+(function(){
+  const v = $('viewer'), at = (cx, cy) => ({ x: cx - innerWidth / 2, y: cy - innerHeight / 2 });   // screen point, from the centre
+  // zoom to s around screen point p, keeping what's under it in place
+  const zoomAt = (s, p, ease) => { s = Math.max(1, Math.min(5, s)); const k = s / VZ.s; VZ.x = p.x - (p.x - VZ.x) * k; VZ.y = p.y - (p.y - VZ.y) * k; VZ.s = s; vApply(ease) };
+  let g = null, lastTap = 0, moved = false;
+  v.addEventListener('touchstart', e => {
+    e.preventDefault(); moved = false;
+    const t = e.touches;
+    if(t.length >= 2){
+      const m = at((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+      g = { pinch: true, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1, s: VZ.s, m, x: VZ.x, y: VZ.y };
+    } else g = { pinch: false, px: t[0].clientX, py: t[0].clientY, x: VZ.x, y: VZ.y, target: e.target };
+  }, { passive: false });
+  v.addEventListener('touchmove', e => {
+    e.preventDefault(); if(!g) return; const t = e.touches; moved = true;
+    if(g.pinch && t.length >= 2){
+      const m = at((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+      const s = Math.max(.8, Math.min(5, g.s * Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) / g.d)), k = s / g.s;
+      VZ.s = s; VZ.x = m.x - (g.m.x - g.x) * k; VZ.y = m.y - (g.m.y - g.y) * k; vApply();
+    } else if(!g.pinch){ VZ.x = g.x + t[0].clientX - g.px; VZ.y = g.y + t[0].clientY - g.py; vApply() }
+  }, { passive: false });
+  v.addEventListener('touchend', e => {
+    if(e.touches.length) { if(g && g.pinch && e.touches.length === 1){ const t = e.touches[0]; g = { pinch: false, px: t.clientX, py: t.clientY, x: VZ.x, y: VZ.y } } return }
+    const was = g; g = null;
+    if(VZ.s < 1){ VZ.s = 1; VZ.x = VZ.y = 0; vApply(true) }
+    if(!was || moved || was.pinch) return;
+    if(was.target && was.target.closest && was.target.closest('.vx')){ vClose(); return }
+    const now = Date.now(), p = at(was.px, was.py);
+    if(now - lastTap < 300){ lastTap = 0; zoomAt(VZ.s > 1.05 ? 1 : 2.5, p, true); if(VZ.s === 1){ VZ.x = VZ.y = 0; vApply(true) } return }
+    lastTap = now;
+    // a single tap outside the picture (when not zoomed) closes, after waiting to see it isn't a double-tap
+    if(VZ.s <= 1.01 && was.target !== $('vImg')) setTimeout(() => { if(lastTap === now) vClose() }, 300);
+  });
+  // mouse and trackpad: double-click to zoom, wheel to zoom, click outside to close
+  v.addEventListener('dblclick', e => { const p = at(e.clientX, e.clientY); zoomAt(VZ.s > 1.05 ? 1 : 2.5, p, true); if(VZ.s === 1){ VZ.x = VZ.y = 0; vApply(true) } });
+  v.addEventListener('wheel', e => { e.preventDefault(); zoomAt(VZ.s * (e.deltaY < 0 ? 1.1 : 1 / 1.1), at(e.clientX, e.clientY)) }, { passive: false });
+  v.addEventListener('click', e => { if(e.target === v && VZ.s <= 1.01 && !('ontouchstart' in window)) vClose() });
+  addEventListener('resize', () => { if(v.classList.contains('on')) vApply() });
+})();
 
 /* ---------- editor ---------- */
 function openEditor(id){
