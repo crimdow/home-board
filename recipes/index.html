@@ -412,6 +412,9 @@ const PAL = ['#5a6890','#d6b66a','#8c9bc2','#e6dbc2','#c9b596','#9fb08f','#bfc8d
 const S = { recipes: [], tabs: [], tabRec: null, tab: 'All', q: '', open: null, edit: null, drawerMode: 'browse', pick: [], ready: false, fam: false, cmts: [], cPend: [], cBusy: 0 };
 const FAMTAB = { n: 'Family', c: '#a33d45', key: '\u2665family' };   // the built-in tab of recipes every family household shares
 const own = r => !!(r && me() && r.household === me().household);
+// a plain tab called "Family" is the same thing as the built-in ♥ Family tab, so it never shows as a second one
+const isFamTag = n => String(n).trim().toLowerCase() === 'family';
+const isFam = r => !!(r.family || r.tags.some(isFamTag));
 const canEdit = r => isEditor() && (!r || own(r) || (r.family && S.fam));
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : v }catch{ return d } }, set(k, v){ try{ localStorage.setItem(k, v) }catch{} } };
 
@@ -447,8 +450,8 @@ const extOf = p => ((p.name || '').match(/\.([a-z0-9]{1,5})$/i) || [, (p.type ||
 
 /* ---------- tabs: the family's list, kept in app_settings ---------- */
 function allTabs(){
-  const list = S.tabs.slice(), seen = new Set(list.map(t => t.n));
-  const extra = [...new Set(S.recipes.filter(own).flatMap(r => r.tags))].filter(n => !seen.has(n)).sort((a, b) => a.localeCompare(b));
+  const list = S.tabs.filter(t => !isFamTag(t.n)), seen = new Set(list.map(t => t.n));
+  const extra = [...new Set(S.recipes.filter(own).flatMap(r => r.tags))].filter(n => !seen.has(n) && !isFamTag(n)).sort((a, b) => a.localeCompare(b));
   extra.forEach((n, i) => list.push({ n, c: colourOf(n) }));
   return list;
 }
@@ -473,7 +476,7 @@ function shown(){
   const q = S.q.trim().toLowerCase();
   let list = S.recipes;
   if(q) list = list.filter(r => (r.name + '\n' + r.ingredients + '\n' + r.tags.join(' ')).toLowerCase().includes(q));
-  else if(S.tab === FAMTAB.key) list = list.filter(r => r.family);
+  else if(S.tab === FAMTAB.key) list = list.filter(isFam);
   else if(S.tab !== 'All') list = list.filter(r => r.tags.includes(S.tab));
   return list.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
@@ -548,7 +551,7 @@ async function removeRecipe(r){
 }
 
 /* ---------- drawer ---------- */
-const showFam = () => S.fam || S.recipes.some(r => r.family);
+const showFam = () => S.fam || S.recipes.some(isFam);
 function openDrawer(mode){
   S.drawerMode = mode;
   $('dTitle').textContent = mode === 'pick' ? 'Tabs for this recipe' : 'Tabs';
@@ -564,17 +567,19 @@ function closeDrawer(){
 function paintDrawer(){
   const box = $('dTabs'); box.textContent = '';
   const pick = S.drawerMode === 'pick', tabs = allTabs();
-  const list = pick ? tabs : [{ n: 'All', c: '#3c4770' }].concat(showFam() ? [FAMTAB] : [], tabs);
+  const famPick = pick && S.edit && S.fam && (!S.edit.id || own(S.edit));
+  const list = pick ? (famPick ? [FAMTAB] : []).concat(tabs) : [{ n: 'All', c: '#3c4770' }].concat(showFam() ? [FAMTAB] : [], tabs);
   list.forEach(t => {
     const id = t.key || t.n;
-    const on = pick ? S.pick.includes(t.n) : (S.tab === id && !S.q.trim());
+    const on = pick ? (t.key ? !!S.edit.family : S.pick.includes(t.n)) : (S.tab === id && !S.q.trim());
     const b = el('button', 'tab' + (on ? ' on' : pick ? ' off' : '')); b.type = 'button';
     b.style.background = t.c; b.setAttribute('aria-pressed', String(on));
     const lab = el('span', 'lab'); lab.append(el('span', '', t.n));
     if(t.key) lab.firstChild.textContent = '♥ ' + t.n;
-    if(!pick) lab.append(el('span', 'n', t.n === 'All' ? S.recipes.length : t.key ? S.recipes.filter(r => r.family).length : S.recipes.filter(r => r.tags.includes(t.n)).length));
+    if(!pick) lab.append(el('span', 'n', t.n === 'All' ? S.recipes.length : t.key ? S.recipes.filter(isFam).length : S.recipes.filter(r => r.tags.includes(t.n)).length));
     lab.append(el('span', 'ck', on ? '✓' : '')); b.appendChild(lab);
     b.onclick = () => {
+      if(pick && t.key){ setFam(!S.edit.family); paintDrawer(); return }
       if(pick){ S.pick = on ? S.pick.filter(x => x !== t.n) : S.pick.concat(t.n); paintDrawer(); return }
       S.tab = id; S.q = ''; $('q').value = ''; $('pageEl').scrollTop = 0; render(); closeDrawer();
     };
@@ -587,6 +592,10 @@ function paintDrawer(){
       inp.placeholder = 'e.g. Easter'; inp.maxLength = 40; ok.type = 'button';
       const add = async () => {
         const v = inp.value.trim().replace(/\s+/g, ' '); if(!v) return;
+        if(isFamTag(v)){   // "Family" is the built-in tab: share the recipe instead of making a second tab
+          if(pick && S.edit && S.fam && (!S.edit.id || own(S.edit))) setFam(true); else if(!pick) toast('Family is already a tab.');
+          paintDrawer(); return;
+        }
         const tabs = allTabs();
         if(!tabs.some(t => t.n.toLowerCase() === v.toLowerCase())){
           try{ await saveTabs(tabs.concat({ n: v, c: PAL[tabs.length % PAL.length] })) }catch(e){ toast(errText(e, 'tabs')); return }
@@ -621,8 +630,9 @@ function paintReader(){
   $('rBackLbl').textContent = S.q.trim() ? 'Search' : S.tab === 'All' ? 'Recipes' : S.tab === FAMTAB.key ? 'Family' : S.tab;
   $('rTitle').textContent = r.name || 'Untitled';
   const chips = $('rChips'); chips.textContent = '';
-  r.tags.forEach(t => { const c = el('span', 'chip', t); c.style.cssText = chipStyle(colourOf(t)); chips.appendChild(c) });
-  chips.hidden = !r.tags.length;
+  const shown = r.tags.filter(t => !isFamTag(t));
+  shown.forEach(t => { const c = el('span', 'chip', t); c.style.cssText = chipStyle(colourOf(t)); chips.appendChild(c) });
+  chips.hidden = !shown.length;
   const fam = $('rFam'); fam.textContent = ''; fam.hidden = !r.family;
   if(r.family){ fam.append(el('b', '', '♥ Family recipe'), el('span', '', (r.added_by ? 'added by ' + r.added_by + ' · ' : '') + 'everyone can see it')) }
   const ph = $('rPhotos'); ph.textContent = '';
@@ -782,6 +792,7 @@ function openEditor(id){
   const r = id ? S.recipes.find(x => x.id === id) : null;
   S.edit = r ? JSON.parse(JSON.stringify(r)) : { id: '', name: '', tags: S.tab !== 'All' && !S.q.trim() ? [S.tab] : [], ingredients: '', steps: '', note: '', src: '', photos: [], pinned: false };
   S.edit.newPhotos = []; S.edit.note_photos = S.edit.note_photos || []; S.edit.nUploading = [];
+  if(S.edit.tags.some(isFamTag) && S.fam && (!r || own(r))) S.edit.family = true;   // an old "Family" tag becomes the real switch
   $('eShare').hidden = !(S.fam && (!r || own(r))); $('eFam').setAttribute('aria-pressed', String(!!S.edit.family));
   $('eName').value = S.edit.name; $('eIng').value = S.edit.ingredients; $('eSteps').value = S.edit.steps;
   $('eNote').value = S.edit.note; $('eSrc').value = S.edit.src; $('eDelete').hidden = !r || !own(r);
@@ -794,6 +805,7 @@ function grow(t){ t.style.height = 'auto'; t.style.height = Math.max(t.scrollHei
 ['eIng', 'eSteps', 'eNote'].forEach(i => $(i).addEventListener('input', e => grow(e.target)));
 function paintEdTabs(){
   const box = $('eTabs'); box.textContent = '';
+  S.edit.tags = S.edit.tags.filter(t => !isFamTag(t));
   S.edit.tags.forEach(t => { const c = el('span', 'chip', t); c.style.cssText = chipStyle(colourOf(t)); box.appendChild(c) });
   const b = el('button', 'addchip', S.edit.tags.length ? 'Change' : '+ Choose tabs'); b.type = 'button';
   b.onclick = () => { S.pick = S.edit.tags.slice(); openDrawer('pick') };
@@ -813,7 +825,8 @@ function paintEdPhotos(){
   const add = el('button', 'ph add', '+'); add.type = 'button'; add.setAttribute('aria-label', 'Add a photo or file');
   add.onclick = () => $('eFile').click(); box.appendChild(add);
 }
-$('eFam').onclick = () => { S.edit.family = !S.edit.family; $('eFam').setAttribute('aria-pressed', String(S.edit.family)) };
+function setFam(v){ S.edit.family = !!v; $('eFam').setAttribute('aria-pressed', String(S.edit.family)) }
+$('eFam').onclick = () => setFam(!S.edit.family);
 function paintEdNPhotos(){
   const box = $('eNPhotos'); box.textContent = '';
   S.edit.note_photos.forEach((p, i) => {
