@@ -234,6 +234,13 @@ li.dragging .row{transition:none}
 
 /* family recipes */
 .heart{color:var(--red);font-size:.8em;margin-left:5px}
+.gf{display:inline-block;margin-left:7px;padding:1px 6px;border-radius:6px;border:1.5px solid #6f8a5c;color:#6f8a5c;font-size:.58em;font-weight:700;letter-spacing:.04em;vertical-align:.25em}
+:root[data-theme="dark"] .gf{border-color:#9bb586;color:#9bb586}
+.fam b.gfb{background:#6f8a5c}
+.toggle.gfsw[aria-pressed="true"]{background:#6f8a5c}
+.tab .shared{font-size:.8em;opacity:.85}
+.mini.famtg{color:var(--muted)}
+.mini.famtg.on{background:var(--red);color:#fff}
 .fam{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:13px;font-weight:600;color:var(--muted)}
 .fam b{display:inline-flex;align-items:center;gap:4px;background:var(--red);color:#fff;border-radius:10px;padding:3px 9px 3px 7px;font-size:12px}
 .share{display:flex;align-items:center;gap:12px;background:var(--field);border-radius:12px;padding:12px;margin:0 0 16px}
@@ -383,6 +390,7 @@ li.dragging .row{transition:none}
     <label class="fld"><span class="label">From (link)</span><input id="eSrc" type="url" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="https://"></label>
     <label class="fld"><span class="label">Name</span><input id="eName" type="text" autocomplete="off" placeholder="Mom’s Lasagna"></label>
     <div class="share" id="eShare" hidden><div><b>Family recipe</b><span>Everyone in the family can see it, comment and make changes. Off: only your household.</span></div><button type="button" class="toggle" id="eFam" aria-pressed="false" aria-label="Family recipe"></button></div>
+    <div class="share" id="eGfRow"><div><b>Gluten-free</b><span>Shows a GF mark and puts it in the Gluten-free tab.</span></div><button type="button" class="toggle gfsw" id="eGf" aria-pressed="false" aria-label="Gluten-free"></button></div>
     <div class="fld"><span class="label">Tabs</span><div class="tabrow" id="eTabs"></div></div>
     <label class="fld"><span class="label">Ingredients</span><textarea id="eIng" rows="6" placeholder="1 pound lasagna noodles&#10;2 cups shredded mozzarella"></textarea>
       <div class="hint">One per line. Start with the amount and it lines up on the page.</div></label>
@@ -405,7 +413,7 @@ li.dragging .row{transition:none}
   </div>
   <div class="sheetpage scroll">
     <h2 style="margin:0 0 4px;font-size:28px;font-weight:600;color:var(--ink)">Tabs</h2>
-    <div class="hint" style="margin:0 0 10px">Tap a colour to change it. Renaming a tab renames it on every recipe.</div>
+    <div class="hint" style="margin:0 0 10px">Tap a colour to change it. Renaming a tab renames it on every recipe.<span id="tFamHint"> Tap ♥ to share a tab with the whole family.</span></div>
     <div id="tRows"></div>
     <button class="addchip" id="tAdd" style="margin-top:14px">+ New tab</button>
   </div>
@@ -454,12 +462,17 @@ const pb = new PocketBase(location.origin); pb.autoCancellation(false);
 const me = () => pb.authStore.isValid && pb.authStore.record ? pb.authStore.record : null;
 const isEditor = () => !!(me() && me().role === 'editor' && me().household);
 const PAL = ['#5a6890','#d6b66a','#8c9bc2','#e6dbc2','#c9b596','#9fb08f','#bfc8de','#a8998a'];
-const S = { recipes: [], tabs: [], tabRec: null, tab: 'All', q: '', open: null, edit: null, drawerMode: 'browse', pick: [], ready: false, fam: false, cmts: [], cPend: [], cBusy: 0 };
+const S = { famTabs: [], recipes: [], tabs: [], tabRec: null, tab: 'All', q: '', open: null, edit: null, drawerMode: 'browse', pick: [], ready: false, fam: false, cmts: [], cPend: [], cBusy: 0 };
 const FAMTAB = { n: 'Family', c: '#a33d45', key: '\u2665family' };   // the built-in tab of recipes every family household shares
 const own = r => !!(r && me() && r.household === me().household);
 // a plain tab called "Family" is the same thing as the built-in ♥ Family tab, so it never shows as a second one
 const isFamTag = n => /^\u2665?\s*family$/.test(String(n).trim().toLowerCase());
 const isFam = r => !!(r.family || r.tags.some(isFamTag));
+// gluten-free: a switch on the recipe, shown as a GF mark and its own built-in tab (a plain "GF" tag counts too)
+const GFTAB = { n: 'Gluten-free', c: '#6f8a5c', key: '\u2737gf' };
+const isGfTag = n => /^(gf|gluten[- ]?free)$/.test(String(n).trim().toLowerCase());
+const isGf = r => !!(r.gf || r.tags.some(isGfTag));
+const plainTag = n => !isFamTag(n) && !isGfTag(n);
 const canEdit = r => isEditor() && (!r || own(r) || (r.family && S.fam));
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : v }catch{ return d } }, set(k, v){ try{ localStorage.setItem(k, v) }catch{} } };
 
@@ -467,7 +480,7 @@ const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v === 
 function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e }
 function lightColour(hex){ const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299*r + 0.587*g + 0.114*b) > 140 }
 function chipStyle(c){ return 'background:' + c + ';color:' + (lightColour(c) ? '#1f2b5e' : '#fff') }
-function colourOf(name){ const t = S.tabs.find(x => x.n === name); if(t) return t.c; let h = 0; for(const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PAL[h % PAL.length] }
+function colourOf(name){ const t = S.tabs.find(x => x.n === name) || (S.famTabs || []).find(x => x.n.toLowerCase() === String(name).toLowerCase()); if(t) return t.c; let h = 0; for(const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PAL[h % PAL.length] }
 let toastT = 0;
 function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600) }
 function errText(e, what){ return e?.status === 403 || e?.status === 400 ? 'Only Home Board editors can change ' + what + '.' : 'Couldn’t save. Check your connection and try again.' }
@@ -478,7 +491,7 @@ function norm(r){
   const arr = v => Array.isArray(v) ? v.filter(Boolean) : [];
   return { ...r, name: r.name || '', tags: arr(r.tags), photos: arr(r.photos), note_photos: arr(r.note_photos),
     ingredients: r.ingredients || '', steps: r.steps || '', note: r.note || '', src: r.src || '',
-    family: !!r.family, added_by: r.added_by || '', household: r.household || '' };
+    family: !!r.family, gf: !!r.gf, added_by: r.added_by || '', household: r.household || '' };
 }
 function fromRec(r){
   const note = r.note || '', m = note.match(/(?:^|\n)Source:\s*(https?:\/\/\S+)\s*$/);
@@ -486,13 +499,13 @@ function fromRec(r){
     ingredients: r.ingredients || '', steps: r.steps || '', note: m ? note.slice(0, m.index).trim() : note.trim(), src: m ? m[1] : '',
     photos: Array.isArray(r.photos) ? r.photos.filter(p => p && p.id) : [], pinned: !!r.pinned, created_at: r.created_at || '',
     family: !!r.family, added_by: r.added_by || '', household: r.household || '',
-    note_photos: Array.isArray(r.note_photos) ? r.note_photos.filter(p => p && p.id) : [] };
+    note_photos: Array.isArray(r.note_photos) ? r.note_photos.filter(p => p && p.id) : [], gf: !!r.gf };
 }
 function toRec(it){
   const clean = v => String(v || '').split('\n').map(l => l.replace(/\s+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return { name: it.name.trim(), ingredients: clean(it.ingredients), steps: clean(it.steps),
     note: [String(it.note || '').trim(), it.src ? 'Source: ' + it.src.trim() : ''].filter(Boolean).join('\n\n'),
-    tags: it.tags, photos: it.photos, note_photos: it.note_photos || [], updated_at: new Date().toISOString() };
+    tags: (it.tags || []).filter(plainTag), gf: !!(it.gf || (it.tags || []).some(isGfTag)), photos: it.photos, note_photos: it.note_photos || [], updated_at: new Date().toISOString() };
 }
 const photoUrl = p => p.path || '';
 // photos show as pictures; anything else (PDF, Word, text) shows as a file to open
@@ -502,23 +515,38 @@ const isPdf = p => /pdf/i.test(p.type || '') || /\.pdf$/i.test(p.name || '');
 const extOf = p => ((p.name || '').match(/\.([a-z0-9]{1,5})$/i) || [, (p.type || '').split('/').pop() || 'file'])[1].toUpperCase();
 
 /* ---------- tabs: the family's list, kept in app_settings ---------- */
-function allTabs(){
-  const list = S.tabs.filter(t => !isFamTag(t.n)), seen = new Set(list.map(t => t.n));
-  const extra = [...new Set(S.recipes.filter(own).flatMap(r => r.tags))].filter(n => !seen.has(n) && !isFamTag(n)).sort((a, b) => a.localeCompare(b));
-  extra.forEach((n, i) => list.push({ n, c: colourOf(n) }));
+function ownTabs(){
+  const list = S.tabs.filter(t => plainTag(t.n)), seen = new Set(list.map(t => t.n));
+  const extra = [...new Set(S.recipes.filter(own).flatMap(r => r.tags))].filter(n => !seen.has(n) && plainTag(n)).sort((a, b) => a.localeCompare(b));
+  extra.forEach(n => list.push({ n, c: colourOf(n) }));
   return list;
+}
+// your tabs, then tabs other family households share with the family (once each, by name)
+function allTabs(){
+  const list = ownTabs(), seen = new Set(list.map(t => t.n.toLowerCase()));
+  S.famTabs.forEach(t => { if(!seen.has(t.n.toLowerCase()) && plainTag(t.n)){ seen.add(t.n.toLowerCase()); list.push({ ...t, other: true }) } });
+  return list;
+}
+async function loadFamTabs(){
+  S.famTabs = JSON.parse(store.get('recipes-famtabs:' + me().id, '[]'));
+  if(!S.fam) return;
+  try{
+    const rows = await pb.collection('app_settings').getFullList({ filter: pb.filter('key = {:k} && household != {:h}', { k: 'recipe_tabs', h: me().household }) });
+    const out = [];
+    rows.forEach(r => { try{ JSON.parse(r.value || '[]').forEach(t => { if(t && t.f && t.n) out.push({ n: t.n, c: t.c || colourOf(t.n), f: true }) }) }catch{} });
+    S.famTabs = out; store.set('recipes-famtabs:' + me().id, JSON.stringify(out));
+  }catch{}
 }
 async function loadTabs(){
   S.tabs = JSON.parse(store.get('recipes-tabs:' + me().id, '[]'));
-  if(!isEditor()) return;
   try{
-    const r = await pb.collection('app_settings').getFirstListItem(pb.filter('key = {:k}', {k: 'recipe_tabs'}));
+    const r = await pb.collection('app_settings').getFirstListItem(pb.filter('key = {:k} && household = {:h}', { k: 'recipe_tabs', h: me().household }));
     S.tabRec = r; S.tabs = JSON.parse(r.value || '[]');
   }catch(e){ if(e?.status !== 404) return; S.tabRec = null }
   store.set('recipes-tabs:' + me().id, JSON.stringify(S.tabs));
 }
 async function saveTabs(list){
-  const value = JSON.stringify(list.map(t => ({ n: t.n, c: t.c }))), now = new Date().toISOString();
+  const value = JSON.stringify(list.map(t => t.f ? { n: t.n, c: t.c, f: true } : { n: t.n, c: t.c })), now = new Date().toISOString();
   if(S.tabRec) S.tabRec = await pb.collection('app_settings').update(S.tabRec.id, { value, updated_at: now });
   else S.tabRec = await pb.collection('app_settings').create({ key: 'recipe_tabs', value, created_at: now, updated_at: now });
   S.tabs = JSON.parse(value); store.set('recipes-tabs:' + me().id, value);
@@ -530,18 +558,19 @@ function shown(){
   let list = S.recipes;
   if(q) list = list.filter(r => (r.name + '\n' + r.ingredients + '\n' + r.tags.join(' ')).toLowerCase().includes(q));
   else if(S.tab === FAMTAB.key) list = list.filter(isFam);
-  else if(S.tab !== 'All') list = list.filter(r => r.tags.includes(S.tab));
+  else if(S.tab === GFTAB.key) list = list.filter(isGf);
+  else if(S.tab !== 'All') list = list.filter(r => r.tags.some(t => t.toLowerCase() === S.tab.toLowerCase()));
   return list.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 }
 function render(){
   const tabs = allTabs();
-  if(S.tab !== 'All' && S.tab !== FAMTAB.key && !tabs.some(t => t.n === S.tab)) S.tab = 'All';
+  if(S.tab !== 'All' && S.tab !== FAMTAB.key && S.tab !== GFTAB.key && !tabs.some(t => t.n === S.tab)) S.tab = 'All';
   const q = S.q.trim(), list = shown();
-  $('head').textContent = q ? 'Search' : S.tab === 'All' ? 'All recipes' : S.tab === FAMTAB.key ? 'Family Recipes' : S.tab;
+  $('head').textContent = q ? 'Search' : S.tab === 'All' ? 'All recipes' : S.tab === FAMTAB.key ? 'Family Recipes' : S.tab === GFTAB.key ? 'Gluten-free' : S.tab;
   $('count').textContent = S.ready || S.recipes.length ? list.length : '';
   // decorative strips: one per tab, the open one sticks out further
   const rail = $('rail'); rail.textContent = '';
-  [{ n: 'All', c: '#3c4770' }].concat(showFam() ? [FAMTAB] : [], tabs).forEach(t => {
+  [{ n: 'All', c: '#3c4770' }].concat(builtIns(), tabs).forEach(t => {
     const s = el('span', S.tab === (t.key || t.n) && !q ? 'on' : ''); s.style.background = t.c; rail.appendChild(s) });
   const ul = $('list'); ul.textContent = '';
   list.forEach(r => {
@@ -550,6 +579,7 @@ function render(){
     if(p){ th.classList.add('photo'); th.style.backgroundImage = 'url("' + photoUrl(p).replace(/"/g, '%22') + '")' } else th.textContent = (r.name.trim()[0] || '·').toUpperCase();
     const tx = el('span', 'rtext'), nm = el('span', 'rname', r.name || 'Untitled'); tx.append(nm);
     if(r.family){ const h = el('span', 'heart', '♥'); h.setAttribute('aria-label', 'Family recipe'); nm.append(h) }
+    if(isGf(r)){ const g = el('span', 'gf', 'GF'); g.setAttribute('aria-label', 'Gluten-free'); nm.append(g) }
     const other = r.tags.filter(t => t !== S.tab); if(other.length) tx.append(el('span', 'rtags', other.join(' · ')));
     row.append(th, tx); row.onclick = () => openReader(r.id);
     li.appendChild(row);
@@ -560,6 +590,7 @@ function render(){
   empty.innerHTML = !S.ready ? '<b>Opening the recipe book…</b>'
     : q ? '<b>Nothing found</b>Try another word.'
     : S.tab === FAMTAB.key ? '<b>No Family Recipes yet</b>Open a recipe, tap Edit, and turn on Family recipe.'
+    : S.tab === GFTAB.key ? '<b>No gluten-free recipes yet</b>Open a recipe, tap Edit, and turn on Gluten-free.'
     : S.tab !== 'All' ? '<b>Nothing under ' + S.tab.replace(/[<&]/g, '') + ' yet</b>Open a recipe, tap Edit, and add this tab.'
     : '<b>No recipes yet</b>' + (isEditor() ? 'Tap + to add the first one.' : '');
   $('addBtn').hidden = !isEditor();
@@ -605,6 +636,7 @@ async function removeRecipe(r){
 
 /* ---------- drawer ---------- */
 const showFam = () => S.fam || S.recipes.some(isFam);
+const builtIns = () => (showFam() ? [FAMTAB] : []).concat(S.recipes.some(isGf) ? [GFTAB] : []);
 function openDrawer(mode){
   S.drawerMode = mode;
   $('dTitle').textContent = mode === 'pick' ? 'Tabs for this recipe' : 'Tabs';
@@ -621,18 +653,22 @@ function paintDrawer(){
   const box = $('dTabs'); box.textContent = '';
   const pick = S.drawerMode === 'pick', tabs = allTabs();
   const famPick = pick && S.edit && S.fam && (!S.edit.id || own(S.edit));
-  const list = pick ? (famPick ? [FAMTAB] : []).concat(tabs) : [{ n: 'All', c: '#3c4770' }].concat(showFam() ? [FAMTAB] : [], tabs);
+  const list = pick ? (famPick ? [FAMTAB] : []).concat(isEditor() ? [GFTAB] : [], tabs) : [{ n: 'All', c: '#3c4770' }].concat(builtIns(), tabs);
   list.forEach(t => {
     const id = t.key || t.n;
-    const on = pick ? (t.key ? !!S.edit.family : S.pick.includes(t.n)) : (S.tab === id && !S.q.trim());
+    const on = pick ? (t === FAMTAB ? !!S.edit.family : t === GFTAB ? !!S.edit.gf : S.pick.includes(t.n)) : (S.tab === id && !S.q.trim());
     const b = el('button', 'tab' + (on ? ' on' : pick ? ' off' : '')); b.type = 'button';
     b.style.background = t.c; b.setAttribute('aria-pressed', String(on));
     const lab = el('span', 'lab'); lab.append(el('span', '', t.n));
-    if(t.key) lab.firstChild.textContent = '♥ ' + t.n;
-    if(!pick) lab.append(el('span', 'n', t.n === 'All' ? S.recipes.length : t.key ? S.recipes.filter(isFam).length : S.recipes.filter(r => r.tags.includes(t.n)).length));
+    if(t === FAMTAB) lab.firstChild.textContent = '♥ ' + t.n;
+    if(t.f) lab.firstChild.append(el('span', 'shared', ' ♥'));   // a tab shared with the family
+    const count = t.n === 'All' ? S.recipes.length : t === FAMTAB ? S.recipes.filter(isFam).length : t === GFTAB ? S.recipes.filter(isGf).length
+      : S.recipes.filter(r => r.tags.some(x => x.toLowerCase() === t.n.toLowerCase())).length;
+    if(!pick) lab.append(el('span', 'n', count));
     lab.append(el('span', 'ck', on ? '✓' : '')); b.appendChild(lab);
     b.onclick = () => {
-      if(pick && t.key){ setFam(!S.edit.family); paintDrawer(); return }
+      if(pick && t === FAMTAB){ setFam(!S.edit.family); paintDrawer(); return }
+      if(pick && t === GFTAB){ setGf(!S.edit.gf); paintDrawer(); return }
       if(pick){ S.pick = on ? S.pick.filter(x => x !== t.n) : S.pick.concat(t.n); paintDrawer(); return }
       S.tab = id; S.q = ''; $('q').value = ''; $('pageEl').scrollTop = 0; render(); closeDrawer();
     };
@@ -645,6 +681,7 @@ function paintDrawer(){
       inp.placeholder = 'e.g. Easter'; inp.maxLength = 40; ok.type = 'button';
       const add = async () => {
         const v = inp.value.trim().replace(/\s+/g, ' '); if(!v) return;
+        if(isGfTag(v)){ if(pick && S.edit) setGf(true); else if(!pick) toast('Gluten-free is already a tab.'); paintDrawer(); return }
         if(isFamTag(v)){   // "Family" is the built-in tab: share the recipe instead of making a second tab
           if(pick && S.edit && S.fam && (!S.edit.id || own(S.edit))) setFam(true); else if(!pick) toast('Family is already a tab.');
           paintDrawer(); return;
@@ -681,13 +718,14 @@ function openReader(id){
 function closeReader(){ $('reader').classList.remove('on'); S.open = null; dropPending() }
 function paintReader(){
   const r = S.recipes.find(x => x.id === S.open); if(!r){ closeReader(); return }
-  $('rBackLbl').textContent = S.q.trim() ? 'Search' : S.tab === 'All' ? 'Recipes' : S.tab === FAMTAB.key ? 'Family' : S.tab;
+  $('rBackLbl').textContent = S.q.trim() ? 'Search' : S.tab === 'All' ? 'Recipes' : S.tab === FAMTAB.key ? 'Family' : S.tab === GFTAB.key ? 'Gluten-free' : S.tab;
   $('rTitle').textContent = r.name || 'Untitled';
   const chips = $('rChips'); chips.textContent = '';
-  const shown = r.tags.filter(t => !isFamTag(t));
+  const shown = r.tags.filter(plainTag);
   shown.forEach(t => { const c = el('span', 'chip', t); c.style.cssText = chipStyle(colourOf(t)); chips.appendChild(c) });
   chips.hidden = !shown.length;
-  const fam = $('rFam'); fam.textContent = ''; fam.hidden = !r.family;
+  const fam = $('rFam'); fam.textContent = ''; fam.hidden = !r.family && !isGf(r);
+  if(isGf(r)) fam.append(el('b', 'gfb', 'Gluten-free'));
   if(r.family){ fam.append(el('b', '', '♥ Family recipe'), el('span', '', (r.added_by ? 'added by ' + r.added_by + ' · ' : '') + 'everyone can see it')) }
   const ph = $('rPhotos'); ph.textContent = '';
   r.photos.filter(p => isImg(p) && photoUrl(p)).forEach(p => { const i = el('img'); i.src = photoUrl(p); i.alt = ''; i.loading = 'lazy'; i.onclick = () => view(i.src); ph.appendChild(i) });
@@ -1052,11 +1090,13 @@ $('vClose').onclick = e => { e.stopPropagation(); vClose() };
 /* ---------- editor ---------- */
 function openEditor(id){
   const r = id ? S.recipes.find(x => x.id === id) : null;
-  S.edit = r ? JSON.parse(JSON.stringify(r)) : { id: '', name: '', tags: S.tab !== 'All' && S.tab !== FAMTAB.key && !S.q.trim() ? [S.tab] : [], ingredients: '', steps: '', note: '', src: '', photos: [], pinned: false,
-    family: S.tab === FAMTAB.key && !S.q.trim() && S.fam };   // added from the ♥ Family tab: shared, not a tab called "♥family"
+  S.edit = r ? JSON.parse(JSON.stringify(r)) : { id: '', name: '', tags: S.tab !== 'All' && S.tab !== FAMTAB.key && S.tab !== GFTAB.key && !S.q.trim() ? [S.tab] : [], ingredients: '', steps: '', note: '', src: '', photos: [], pinned: false,
+    family: S.tab === FAMTAB.key && !S.q.trim() && S.fam, gf: S.tab === GFTAB.key && !S.q.trim() };   // added from the ♥ Family tab: shared, not a tab called "♥family"
   S.edit.newPhotos = []; S.edit.note_photos = S.edit.note_photos || []; S.edit.nUploading = [];
   if(S.edit.tags.some(isFamTag) && S.fam && (!r || own(r))) S.edit.family = true;   // an old "Family" tag becomes the real switch
+  if(S.edit.tags.some(isGfTag)) S.edit.gf = true;   // an old "GF" tag becomes the switch
   $('eShare').hidden = !(S.fam && (!r || own(r))); $('eFam').setAttribute('aria-pressed', String(!!S.edit.family));
+  $('eGf').setAttribute('aria-pressed', String(!!S.edit.gf));
   $('eName').value = S.edit.name; $('eIng').value = S.edit.ingredients; $('eSteps').value = S.edit.steps;
   $('eNote').value = S.edit.note; $('eSrc').value = S.edit.src; $('eDelete').hidden = !r || !own(r);
   paintEdTabs(); paintEdPhotos(); paintEdNPhotos(); $('ePage').scrollTop = 0;
@@ -1068,7 +1108,7 @@ function grow(t){ t.style.height = 'auto'; t.style.height = Math.max(t.scrollHei
 ['eIng', 'eSteps', 'eNote'].forEach(i => $(i).addEventListener('input', e => grow(e.target)));
 function paintEdTabs(){
   const box = $('eTabs'); box.textContent = '';
-  S.edit.tags = S.edit.tags.filter(t => !isFamTag(t));
+  S.edit.tags = S.edit.tags.filter(plainTag);
   S.edit.tags.forEach(t => { const c = el('span', 'chip', t); c.style.cssText = chipStyle(colourOf(t)); box.appendChild(c) });
   const b = el('button', 'addchip', S.edit.tags.length ? 'Change' : '+ Choose tabs'); b.type = 'button';
   b.onclick = () => { S.pick = S.edit.tags.slice(); openDrawer('pick') };
@@ -1088,6 +1128,8 @@ function paintEdPhotos(){
   const add = el('button', 'ph add', '+'); add.type = 'button'; add.setAttribute('aria-label', 'Add a photo or file');
   add.onclick = () => $('eFile').click(); box.appendChild(add);
 }
+function setGf(v){ S.edit.gf = !!v; $('eGf').setAttribute('aria-pressed', String(S.edit.gf)) }
+$('eGf').onclick = () => setGf(!S.edit.gf);
 function setFam(v){ S.edit.family = !!v; $('eFam').setAttribute('aria-pressed', String(S.edit.family)) }
 $('eFam').onclick = () => setFam(!S.edit.family);
 function paintEdNPhotos(){
@@ -1157,7 +1199,7 @@ $('addBtn').onclick = () => openEditor('');
 
 /* ---------- edit tabs (rename, colour, order, remove) ---------- */
 let TE = [];
-function openTabEd(){ TE = allTabs().map(t => ({ n: t.n, c: t.c, was: t.n })); paintTabEd(); $('tabEd').classList.add('on') }
+function openTabEd(){ $('tFamHint').hidden = !S.fam; TE = ownTabs().map(t => ({ n: t.n, c: t.c, f: !!t.f, was: t.n })); paintTabEd(); $('tabEd').classList.add('on') }
 function paintTabEd(){
   const box = $('tRows'); box.textContent = '';
   TE.forEach((t, i) => {
@@ -1176,7 +1218,14 @@ function paintTabEd(){
       if(n && x.dataset.sure !== '1'){ x.dataset.sure = '1'; x.textContent = n; x.setAttribute('aria-label', 'Tap again to take it off ' + n + ' recipes'); toast('Tap again to take “' + t.was + '” off ' + n + ' recipe' + (n > 1 ? 's' : '') + '.'); return }
       TE.splice(i, 1); paintTabEd();
     };
-    row.append(sw, inp, up, dn, x); box.appendChild(row);
+    row.append(sw, inp);
+    if(S.fam){
+      const fb = el('button', 'mini famtg' + (t.f ? ' on' : ''), '♥'); fb.type = 'button'; fb.setAttribute('aria-pressed', String(!!t.f));
+      fb.setAttribute('aria-label', (t.f ? 'Shared with the family: ' : 'Only your household: ') + (t.n || 'tab'));
+      fb.onclick = () => { t.f = !t.f; paintTabEd(); toast(t.f ? '“' + (t.n || 'This tab') + '” will show for the whole family.' : '“' + (t.n || 'This tab') + '” is just for your household.') };
+      row.append(fb);
+    }
+    row.append(up, dn, x); box.appendChild(row);
   });
 }
 $('tAdd').onclick = () => { TE.push({ n: '', c: PAL[TE.length % PAL.length], was: '' }); paintTabEd(); const ins = $('tRows').querySelectorAll('input'); ins[ins.length - 1].focus() };
@@ -1187,7 +1236,7 @@ $('tSave').onclick = async () => {
   if(names.some((n, i) => names.indexOf(n) !== i)){ toast('Two tabs have the same name.'); return }
   const rename = {}; list.forEach(t => { if(t.was && t.was !== t.n) rename[t.was] = t.n });
   const kept = new Set(list.map(t => t.was).filter(Boolean));
-  const gone = allTabs().map(t => t.n).filter(n => !kept.has(n));
+  const gone = ownTabs().map(t => t.n).filter(n => !kept.has(n));
   $('tSave').disabled = true;
   try{
     for(const r of S.recipes.filter(own)){
@@ -1227,7 +1276,7 @@ function applyTheme(){
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 $('mTabs').onclick = () => { closeMenu(); openTabEd() };
 $('mOut').onclick = () => { closeMenu(); signOut() };
-$('mFresh').onclick = () => { $('mFresh').textContent = 'Refreshing…'; refreshApp(['recipes-cache:', 'recipes-fam:']) };
+$('mFresh').onclick = () => { $('mFresh').textContent = 'Refreshing…'; refreshApp(['recipes-cache:', 'recipes-fam:', 'recipes-famtabs:']) };
 
 /* ---------- search ---------- */
 $('q').addEventListener('input', e => { S.q = e.target.value; $('pageEl').scrollTop = 0; render() });
@@ -1246,7 +1295,7 @@ async function loadFam(){
 async function load(){
   S.recipes = JSON.parse(store.get('recipes-cache:' + me().id, '[]')).map(norm); S.ready = S.recipes.length > 0; render();
   await loadFam(); render();
-  await loadTabs(); render();
+  await loadTabs(); await loadFamTabs(); render();
   try{
     const list = await pb.collection('recipes').getFullList({ batch: 500 });
     S.recipes = list.map(fromRec); S.ready = true; render(); saveCache();
@@ -1273,7 +1322,7 @@ async function load(){
 function showGate(msg){ $('gate').hidden = false; $('gErr').textContent = msg || ''; $('app').hidden = true }
 function signOut(msg){
   try{ pb.realtime.unsubscribe() }catch{}
-  pb.authStore.clear(); S.recipes = []; S.tabs = []; S.tabRec = null; S.fam = false; S.cmts = []; closeReader(); closeEditor(); showGate(msg);
+  pb.authStore.clear(); S.recipes = []; S.tabs = []; S.tabRec = null; S.fam = false; S.cmts = []; S.famTabs = []; closeReader(); closeEditor(); showGate(msg);
 }
 $('gateForm').onsubmit = async e => {
   e.preventDefault(); $('gBtn').disabled = true; $('gErr').textContent = '';
