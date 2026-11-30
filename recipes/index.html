@@ -90,8 +90,8 @@ button{cursor:pointer}
 .book{flex:1;min-height:0;display:flex}
 .page{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--page);box-shadow:var(--shadow)}
 .plist{flex:1;min-height:0;padding:0 14px calc(env(safe-area-inset-bottom,0px) + 96px) 16px}
-.phead{flex:none;display:flex;align-items:baseline;gap:8px;margin:0 14px 0 16px;padding:18px 0 8px;border-bottom:2px solid var(--red)}
-.phead h1{margin:0;font-size:32px;font-weight:600;color:var(--ink);line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phead{flex:none;display:flex;align-items:baseline;gap:8px;margin:0 14px 0 16px;padding:14px 0 4px;border-bottom:2px solid var(--red)}
+.phead h1{margin:0;font-size:32px;font-weight:600;color:var(--ink);line-height:1.3;padding-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* room for the y, p and g tails above the red line */
 .phead span{font-size:15px;font-weight:600;color:var(--muted)}
 #list{list-style:none;margin:0;padding:0}
 #list li{position:relative;overflow:hidden;border-bottom:.5px solid var(--hair)}
@@ -460,6 +460,13 @@ function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false
 function errText(e, what){ return e?.status === 403 || e?.status === 400 ? 'Only Home Board editors can change ' + what + '.' : 'Couldn’t save. Check your connection and try again.' }
 
 /* recipe <-> record (same fields Binder uses) */
+// copies saved on the phone by an older version can miss newer fields: fill them in, or opening one breaks
+function norm(r){
+  const arr = v => Array.isArray(v) ? v.filter(Boolean) : [];
+  return { ...r, name: r.name || '', tags: arr(r.tags), photos: arr(r.photos), note_photos: arr(r.note_photos),
+    ingredients: r.ingredients || '', steps: r.steps || '', note: r.note || '', src: r.src || '',
+    family: !!r.family, added_by: r.added_by || '', household: r.household || '' };
+}
 function fromRec(r){
   const note = r.note || '', m = note.match(/(?:^|\n)Source:\s*(https?:\/\/\S+)\s*$/);
   return { id: r.id, name: r.name || '', tags: Array.isArray(r.tags) ? r.tags.filter(Boolean) : [],
@@ -517,7 +524,7 @@ function render(){
   const tabs = allTabs();
   if(S.tab !== 'All' && S.tab !== FAMTAB.key && !tabs.some(t => t.n === S.tab)) S.tab = 'All';
   const q = S.q.trim(), list = shown();
-  $('head').textContent = q ? 'Search' : S.tab === 'All' ? 'All recipes' : S.tab === FAMTAB.key ? 'Family recipes' : S.tab;
+  $('head').textContent = q ? 'Search' : S.tab === 'All' ? 'All recipes' : S.tab === FAMTAB.key ? 'Family Recipes' : S.tab;
   $('count').textContent = S.ready || S.recipes.length ? list.length : '';
   // decorative strips: one per tab, the open one sticks out further
   const rail = $('rail'); rail.textContent = '';
@@ -539,7 +546,7 @@ function render(){
   const empty = $('empty'); empty.hidden = list.length > 0;
   empty.innerHTML = !S.ready ? '<b>Opening the recipe book…</b>'
     : q ? '<b>Nothing found</b>Try another word.'
-    : S.tab === FAMTAB.key ? '<b>No family recipes yet</b>Open a recipe, tap Edit, and turn on Family recipe.'
+    : S.tab === FAMTAB.key ? '<b>No Family Recipes yet</b>Open a recipe, tap Edit, and turn on Family recipe.'
     : S.tab !== 'All' ? '<b>Nothing under ' + S.tab.replace(/[<&]/g, '') + ' yet</b>Open a recipe, tap Edit, and add this tab.'
     : '<b>No recipes yet</b>' + (isEditor() ? 'Tap + to add the first one.' : '');
   $('addBtn').hidden = !isEditor();
@@ -653,7 +660,8 @@ const AMT = /^((?:\d+\s+)?\d+\/\d+|\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?(?
 const HEAD = l => l.match(/^—\s*(.+?)\s*—$/) || l.match(/^#+\s*(.+)$/) || l.match(/^([^0-9].{0,40}):$/);
 function niceAmt(a){ return a.replace(/(\d+)\s+(\d\/\d)/, (m, w, f) => FR[f] ? w + FR[f] : m).replace(/^\d\/\d$/, f => FR[f] || f).replace(/\s*([½¼¾⅓⅔⅛⅜⅝⅞])/, '$1') }
 function openReader(id){
-  const r = S.recipes.find(x => x.id === id); if(!r) return;
+  const i = S.recipes.findIndex(x => x.id === id); if(i < 0) return;
+  const r = S.recipes[i] = norm(S.recipes[i]);
   if(S.open !== id){ S.cmts = []; dropPending(); $('cText').value = ''; growC() }
   S.open = id; paintReader(); paintComments(); loadComments(id); $('rPage').scrollTop = 0; $('reader').classList.add('on');
 }
@@ -1141,7 +1149,7 @@ async function loadFam(){
   try{ const h = await pb.collection('households').getOne(me().household); S.fam = !!h.family; store.set('recipes-fam:' + me().id, S.fam ? '1' : '') }catch{}
 }
 async function load(){
-  S.recipes = JSON.parse(store.get('recipes-cache:' + me().id, '[]')); S.ready = S.recipes.length > 0; render();
+  S.recipes = JSON.parse(store.get('recipes-cache:' + me().id, '[]')).map(norm); S.ready = S.recipes.length > 0; render();
   await loadFam(); render();
   await loadTabs(); render();
   try{
