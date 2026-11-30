@@ -114,8 +114,11 @@ li.dragging .row{transition:none}
 /* home-screen app: a solid strip behind the status bar in the same red as the strip under the home bar,
    instead of iOS blurring whatever scrolls up under the clock */
 @media (display-mode: standalone){
-  body::before{content:'';position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 12px);background:var(--chin);z-index:30;pointer-events:none}
+  body::before{content:'';position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 26px);background:var(--chin);z-index:30;pointer-events:none}
   .pdfv .pbar{background:var(--chin)}
+  /* the strip runs past the iPhone's blur so its edge stays sharp; buttons and search sit just below it */
+  .top,.bar{padding-top:calc(env(safe-area-inset-top,0px) + 34px)}
+  .drawer{top:calc(env(safe-area-inset-top,0px) + 86px)}
 }
 
 /* ---------- drawer of tabs (slides out from the right) ---------- */
