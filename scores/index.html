@@ -151,9 +151,42 @@ tr.pending td{background:var(--soft)}
 .target .field{flex:1;text-align:center}
 .confirm{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
 .danger{color:var(--accent);font-weight:700;text-transform:none;font-size:15px}
+/* grouped rows, like iPhone Settings */
+.sec{display:flex;flex-direction:column;gap:6px}
+.sec > .label{margin:0 4px}
+.grp{background:var(--field);border-radius:14px;overflow:hidden}
+.gr{display:flex;align-items:center;gap:10px;min-height:50px;padding:6px 8px 6px 14px;border-top:1px solid var(--line);text-transform:none;width:100%;text-align:left}
+.gr:first-child{border-top:0}
+.gr .k{flex:1;min-width:0;font-size:16px;font-weight:700;color:var(--ink)}
+.gr .k small{display:block;font-size:13px;font-weight:600;color:var(--pencil);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gr .v{flex:none;color:var(--pencil);font-weight:700;font-size:15px}
+.gr .chev{flex:none;width:18px;height:18px;color:var(--pencil);margin-right:4px}
+.gr input.in{flex:1;min-width:0;font-size:17px;font-weight:600;background:transparent;border:0;padding:8px 0;text-transform:uppercase}
+.gr input.in:focus{outline:none}
+.gr input.num{flex:none;width:110px;text-align:right;font-size:17px;font-weight:700;background:transparent;border:0;padding:8px 6px 8px 0}
+.gr input.num:focus{outline:none}
+.gr input.num::placeholder{color:var(--pencil);font-weight:600;text-transform:none}
+.gr .seg2{flex:none;width:190px;background:var(--chip)}
+.gr .seg2 button{padding:7px 0;font-size:14px}
+.gr .mini{width:32px;height:32px}
+.gr.add-row .add-btn{width:34px;height:34px}
+.gr .tlink{flex:none;color:var(--accent);font-weight:700;font-size:15px;padding:8px 6px;text-transform:none}
+.gr .k small.wrap{white-space:normal}
+.rules-card{background:var(--field);border-radius:14px;padding:14px}
+.gr .grow{flex:1}
+.grp + .hint,.sec > .hint{margin:0 6px}
+.switch2{flex:none;position:relative;width:51px;height:31px;border-radius:16px;background:var(--chip);transition:background .2s}
+.switch2::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.switch2[aria-pressed="true"]{background:var(--accent)}
+.switch2[aria-pressed="true"]::after{transform:translateX(20px)}
+.back{display:inline-flex;align-items:center;gap:2px;height:36px;padding:0 12px 0 6px;border-radius:18px;background:var(--chip);font-size:15px;font-weight:700;text-transform:none;flex:none}
+.back svg{width:18px;height:18px}
+.menu-body{display:flex;flex-direction:column;gap:18px}
 /* presets */
-.presets{display:flex;flex-wrap:wrap;gap:8px}
-.pchip{height:36px;padding:0 14px;border-radius:18px;background:var(--chip);color:var(--ink);font-size:15px;font-weight:700;text-transform:none;display:inline-flex;align-items:center}
+.presets{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:2px 16px;scrollbar-width:none}
+.presets::-webkit-scrollbar{display:none}
+.pchip{flex:none}
+.pchip{flex:none;height:36px;padding:0 14px;border-radius:18px;background:var(--chip);color:var(--ink);font-size:15px;font-weight:700;text-transform:none;display:inline-flex;align-items:center}
 .pchip[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .pchip.add{background:transparent;border:1.5px dashed var(--line);color:var(--pencil)}
 .prow{display:flex;align-items:center;gap:8px}
@@ -400,36 +433,70 @@ const head = (sub, title) => `<div class="pop-head"><div>${sub ? `<div class="su
 
 const POPS = {
   menu() {
-    const m = (() => { try { return localStorage.getItem(THEME) || '' } catch (e) { return '' } })();
-    const cur = curPreset();
+    const cur = curPreset(), n = state.players.length;
+    const chev = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+    const acct = me() ? 'Signed in as ' + (me().name || me().username || '') + (liveOn() ? ' · sharing live' : '') : 'Not signed in · games aren’t saved';
     return `${head('', 'Game')}
-      <div class="label">Game</div>
-      <div class="presets" id="presets">${presets().map(p => `<button class="pchip" data-p="${esc(p.id)}" aria-pressed="${state.preset === p.id}">${esc(p.name)}</button>`).join('')}<button class="pchip add" id="p-new">+ Save as preset</button></div>
-      ${cur ? `<button class="link" id="p-rules" style="align-self:flex-start">? ${esc(cur.name)} rules</button>` : `<p class="hint" style="margin-top:-6px">Pick a game to fill in who wins and when it ends, and keep its rules handy.</p>`}
-      <div class="label">Name</div>
-      <input class="field" id="g-name" value="${esc(state.name || '')}" maxlength="30" placeholder="Scores" autocomplete="off">
-      <div class="label">Players</div>
-      <div class="names">${state.players.map((p, i) => `<div class="nrow"><input data-name="${i}" value="${esc(p)}" maxlength="16" aria-label="Player ${i + 1}">
-        <button class="mini" data-up="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button>
-        <button class="mini" data-del="${i}" aria-label="Remove ${esc(p)}">×</button></div>`).join('')}</div>
-      ${state.players.length < MAX ? `<div class="add"><input id="new-p" placeholder="Add a player" maxlength="16" autocomplete="off"><button class="add-btn" id="add-p" aria-label="Add player">${ICON.plus}</button></div>` : ''}
-      <div class="label">Who wins</div>
-      <div class="seg2" id="low"><button data-v="0" aria-pressed="${!state.low}">Highest score</button><button data-v="1" aria-pressed="${!!state.low}">Lowest score</button></div>
-      <div class="label">Game ends at</div>
-      <div class="target"><input class="field" id="g-target" inputmode="numeric" pattern="[0-9]*" value="${state.target || ''}" placeholder="No limit"></div>
-      <p class="hint" style="margin-top:-6px">${state.low ? 'Ends when anyone reaches this; lowest total wins.' : 'Ends when anyone reaches this; highest total wins.'} Leave empty to end it yourself.</p>
-      <div class="label">Saved games</div>
-      ${me() ? `<div class="who-line">Finished games are saved for the family as ${esc(me().name || me().username || me().email || '')}.</div><button class="link" id="sign-out" style="align-self:flex-start">Sign out</button>`
-             : `<div class="who-line">Sign in with your Home Board login to save finished games for the family.</div><button class="link" id="sign-in" style="align-self:flex-start">Sign in</button>`}
-      <div class="label">Live</div>
-      ${me() ? `<div class="seg2" id="live-on"><button data-v="1" aria-pressed="${liveOn()}">Share live</button><button data-v="0" aria-pressed="${!liveOn()}">Off</button></div>
-        <p class="hint" style="margin-top:-6px">${liveOn() ? 'Anyone who opens scores.jermins.com can watch this game as you keep score.' : 'Nobody else sees this game until it’s finished.'}</p>`
-             : `<div class="who-line">Sign in to share this game live, so anyone who opens the site can watch.</div>`}
-      <div class="label">Appearance</div>
-      <div class="seg3" id="theme"><button data-m="light" aria-pressed="${m === 'light'}">Light</button><button data-m="dark" aria-pressed="${m === 'dark'}">Dark</button><button data-m="" aria-pressed="${m === ''}">Auto</button></div>
-      <div class="label">App</div>
-      <button class="link" id="refresh-app" style="align-self:flex-start">Refresh app</button>
-      <div class="who-line" style="margin-top:-8px">Loads the newest version. Your game and sign-in stay.</div>`;
+    <div class="menu-body">
+      <div class="sec">
+        <div class="label">Game</div>
+        <div class="presets" id="presets">${presets().map(p => `<button class="pchip" data-p="${esc(p.id)}" aria-pressed="${state.preset === p.id}">${esc(p.name)}</button>`).join('')}<button class="pchip add" id="p-new">+ New game type</button></div>
+        <div class="grp">
+          <label class="gr"><span class="k" style="flex:none;width:64px">Name</span><input class="in" id="g-name" value="${esc(state.name || '')}" maxlength="30" placeholder="Scores" autocomplete="off"></label>
+          ${cur ? `<button class="gr" id="p-rules"><span class="k">Rules<small>${esc((cur.rules || 'None written yet. Tap to add how you play.').split('\n')[0])}</small></span>${chev}</button>` : ''}
+        </div>
+        ${cur ? '' : `<p class="hint">Pick a game to fill in the scoring and keep its rules a tap away.</p>`}
+      </div>
+      <div class="sec">
+        <div class="label">Players${n ? ' · ' + n : ''}</div>
+        <div class="grp">
+          ${state.players.map((p, i) => `<div class="gr"><input class="in" data-name="${i}" value="${esc(p)}" maxlength="16" aria-label="Player ${i + 1}">
+            <button class="mini" data-up="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button>
+            <button class="mini" data-del="${i}" aria-label="Remove ${esc(p)}">×</button></div>`).join('')}
+          ${n < MAX ? `<div class="gr add-row"><input class="in" id="new-p" placeholder="Add a player" maxlength="16" autocomplete="off"><button class="add-btn" id="add-p" aria-label="Add player">${ICON.plus}</button></div>` : ''}
+        </div>
+      </div>
+      <div class="sec">
+        <div class="label">Scoring</div>
+        <div class="grp">
+          <div class="gr"><span class="k">Winner</span><div class="seg2" id="low"><button data-v="0" aria-pressed="${!state.low}">Highest</button><button data-v="1" aria-pressed="${!!state.low}">Lowest</button></div></div>
+          <label class="gr"><span class="k">Game ends at</span><input class="num" id="g-target" inputmode="numeric" pattern="[0-9]*" value="${state.target || ''}" placeholder="No limit"></label>
+        </div>
+        <p class="hint">${state.target ? 'Ends when anyone reaches ' + state.target + '; the ' + (state.low ? 'lowest' : 'highest') + ' total wins.' : 'No limit: tap End game when you’re done.'}</p>
+      </div>
+      <div class="sec">
+        <div class="grp"><button class="gr" id="go-settings"><span class="k">Settings<small>${esc(acct)}</small></span>${chev}</button></div>
+      </div>
+    </div>`;
+  },
+  settings() {
+    const m = (() => { try { return localStorage.getItem(THEME) || '' } catch (e) { return '' } })();
+    const back = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
+    return `<div class="pop-head"><button class="back" id="back-game">${back}Game</button><button class="close" data-close aria-label="Close">${ICON.close}</button></div>
+    <h2 style="font-size:28px;font-weight:800;margin:-4px 0 0">Settings</h2>
+    <div class="menu-body">
+      <div class="sec">
+        <div class="label">Account</div>
+        <div class="grp">
+          ${me() ? `<div class="gr"><span class="k">${esc(me().name || me().username || me().email || '')}<small>Home Board login</small></span><button class="tlink" id="sign-out">Sign out</button></div>`
+                 : `<div class="gr"><span class="k">Not signed in</span><button class="tlink" id="sign-in">Sign in</button></div>`}
+        </div>
+        <p class="hint">${me() ? 'Finished games are saved for the family, and your game types and rules are shared with your household.' : 'Sign in with your Home Board login to save finished games, share live and keep game rules for the family.'}</p>
+      </div>
+      <div class="sec">
+        <div class="label">Live</div>
+        <div class="grp"><div class="gr"><span class="k">Share live</span><button class="switch2" id="live-on" role="switch" aria-pressed="${!!me() && liveOn()}" aria-label="Share live" ${me() ? '' : 'disabled'}></button></div></div>
+        <p class="hint">${!me() ? 'Needs you to be signed in.' : liveOn() ? 'Anyone who opens scores.jermins.com can watch this game as you keep score.' : 'Nobody else sees this game until it’s finished.'}</p>
+      </div>
+      <div class="sec">
+        <div class="label">Appearance</div>
+        <div class="seg3" id="theme"><button data-m="light" aria-pressed="${m === 'light'}">Light</button><button data-m="dark" aria-pressed="${m === 'dark'}">Dark</button><button data-m="" aria-pressed="${m === ''}">Auto</button></div>
+      </div>
+      <div class="sec">
+        <div class="label">App</div>
+        <div class="grp"><button class="gr" id="refresh-app"><span class="k">Refresh app<small class="wrap">Loads the newest version. Your game and sign-in stay.</small></span></button></div>
+      </div>
+    </div>`;
   },
   fresh() {
     return `${head('', 'Start over?')}
@@ -449,11 +516,23 @@ const POPS = {
       <div class="label">Rules</div>
       <textarea class="rtext" id="r-text" placeholder="How you play: dealing, scoring, house rules…">${esc(p.rules || '')}</textarea>
       <div class="pop-foot"><button class="primary ghost" id="r-cancel">Cancel</button><button class="primary" id="r-save">Save</button></div>`;
-    return `${head(esc(sum), esc(p.name))}
-      <div class="rules${p.rules ? '' : ' empty'}">${p.rules ? esc(p.rules) : 'No rules written yet. Tap Edit rules to add how you play.'}</div>
+    return `${head('Game type', esc(p.name))}
+    <div class="menu-body">
+      <div class="sec">
+        <div class="label">Rules</div>
+        <div class="rules-card"><div class="rules${p.rules ? '' : ' empty'}">${p.rules ? esc(p.rules) : 'No rules written yet. Tap Edit rules to add how you play.'}</div></div>
+      </div>
+      <div class="sec">
+        <div class="label">Scoring</div>
+        <div class="grp">
+          <div class="gr"><span class="k">Winner</span><span class="v">${p.low ? 'Lowest score' : 'Highest score'}</span></div>
+          <div class="gr"><span class="k">Game ends at</span><span class="v">${p.target || 'No limit'}</span></div>
+        </div>
+        ${state.preset === p.id && (!!state.low !== !!p.low || (state.target || 0) !== (p.target || 0)) ? `<button class="link" id="r-upd" style="align-self:flex-start">Use this game’s scoring for ${esc(p.name)}</button>` : ''}
+      </div>
       <div class="pop-foot"><button class="primary ghost" id="r-edit">Edit rules</button>${state.preset === p.id ? '' : `<button class="primary" id="r-use">Play ${esc(p.name)}</button>`}</div>
-      ${state.preset === p.id && (!!state.low !== !!p.low || (state.target || 0) !== (p.target || 0)) ? `<button class="link" id="r-upd" style="align-self:flex-start">Save this game’s settings to ${esc(p.name)}</button>` : ''}
-      <button class="danger" id="r-del" style="align-self:center">${p.builtIn ? 'Hide this game' : 'Delete this game'}</button>`;
+      <button class="danger" id="r-del" style="align-self:center">${p.builtIn ? 'Hide this game type' : 'Delete this game type'}</button>
+    </div>`;
   },
   entry() {
     const e = ui.entry, name = state.players[e.who], editing = e.round != null;
@@ -549,13 +628,17 @@ const WIRE = {
     pop.querySelector('#low').onclick = e => { const b = e.target.closest('button'); if (!b) return; state.low = b.dataset.v === '1'; state.over = state.over && checkOver(); save(); drawPop(); render() };
     pop.querySelector('#g-target').oninput = e => { const v = parseInt(e.target.value.replace(/\D/g, ''), 10); state.target = v > 0 ? v : 0; save() };
     pop.querySelector('#g-target').onblur = () => { drawPop(); render() };
-    const ra = pop.querySelector('#refresh-app'); if (ra) ra.onclick = () => { ra.textContent = 'Refreshing…'; refreshApp([]) };
-    pop.querySelector('#theme').onclick = e => { const b = e.target.closest('button'); if (!b) return; try { localStorage.setItem(THEME, b.dataset.m) } catch (x) {} applyTheme(); drawPop() };
-    const lo = pop.querySelector('#live-on'); if (lo) lo.onclick = e => { const b = e.target.closest('button'); if (!b) return;
-      try { localStorage.setItem(LIVEKEY, b.dataset.v === '1' ? '' : 'off') } catch (x) {} if (b.dataset.v === '1') pushLive(); else stopLive(); drawPop() };
-    const so = pop.querySelector('#sign-out'); if (so) so.onclick = async () => { await stopLive(); pb.authStore.clear(); hist.list = null; drawPop() };
-    const si = pop.querySelector('#sign-in'); if (si) si.onclick = () => { ui.after = 'menu'; openPop('signin') };
+    pop.querySelector('#go-settings').onclick = () => openPop('settings');
     if (ui.focus === 'name') { const n = pop.querySelector('#g-name'); n.focus(); n.select(); ui.focus = null }
+  },
+  settings(pop) {
+    pop.querySelector('#back-game').onclick = () => openPop('menu');
+    pop.querySelector('#refresh-app').onclick = e => { e.currentTarget.querySelector('.k').firstChild.textContent = 'Refreshing…'; refreshApp([]) };
+    pop.querySelector('#theme').onclick = e => { const b = e.target.closest('button'); if (!b) return; try { localStorage.setItem(THEME, b.dataset.m) } catch (x) {} applyTheme(); drawPop() };
+    const lo = pop.querySelector('#live-on'); if (lo) lo.onclick = () => { if (!me()) return; const on = !liveOn();
+      try { localStorage.setItem(LIVEKEY, on ? '' : 'off') } catch (x) {} if (on) pushLive(); else stopLive(); drawPop() };
+    const so = pop.querySelector('#sign-out'); if (so) so.onclick = async () => { await stopLive(); pb.authStore.clear(); hist.list = null; drawPop() };
+    const si = pop.querySelector('#sign-in'); if (si) si.onclick = () => { ui.after = 'settings'; openPop('signin') };
   },
   signin(pop) {
     pop.querySelector('#li').onsubmit = async e => {
