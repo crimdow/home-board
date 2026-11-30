@@ -117,8 +117,8 @@ li.dragging .row{transition:none}
   body::before{content:'';position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 26px);background:var(--chin);z-index:30;pointer-events:none}
   .pdfv .pbar{background:var(--chin)}
   /* the strip runs past the iPhone's blur so its edge stays sharp; buttons and search sit just below it */
-  .top,.bar{padding-top:calc(env(safe-area-inset-top,0px) + 34px)}
-  .drawer{top:calc(env(safe-area-inset-top,0px) + 86px)}
+  html body .top,html body .bar{padding-top:calc(env(safe-area-inset-top,0px) + 34px)}   /* 'html body' so the later .bar/.drawer rules can't win */
+  html body .drawer{top:calc(env(safe-area-inset-top,0px) + 86px)}
 }
 
 /* ---------- drawer of tabs (slides out from the right) ---------- */
