@@ -151,6 +151,19 @@ tr.pending td{background:var(--soft)}
 .target .field{flex:1;text-align:center}
 .confirm{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
 .danger{color:var(--accent);font-weight:700;text-transform:none;font-size:15px}
+/* presets */
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.pchip{height:36px;padding:0 14px;border-radius:18px;background:var(--chip);color:var(--ink);font-size:15px;font-weight:700;text-transform:none;display:inline-flex;align-items:center}
+.pchip[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.pchip.add{background:transparent;border:1.5px dashed var(--line);color:var(--pencil)}
+.prow{display:flex;align-items:center;gap:8px}
+.prow .presets{flex:1}
+.rules{font-size:16px;line-height:1.5;text-transform:none;font-weight:500;color:var(--ink);white-space:pre-wrap}
+.rules.empty{color:var(--pencil)}
+.rtext{width:100%;min-height:220px;font:inherit;font-size:16px;line-height:1.45;text-transform:none;font-weight:500;background:var(--field);border:0;border-radius:14px;padding:12px;color:var(--ink);resize:vertical}
+.big-danger{width:100%;max-width:none;min-height:48px;border-radius:24px;background:transparent;border:1.5px solid var(--accent);color:var(--accent);font-size:16px;font-weight:700;text-transform:none}
+.fresh-opts{display:flex;flex-direction:column;gap:10px}
+.fresh-opts .primary{max-width:none}
 
 /* the table: oak boards with a few marbles */
 html{background:var(--wood)}
@@ -245,10 +258,54 @@ const ICON = {
   trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>'
 };
 
+/* ---------- game presets (rules can be added; synced to the household when signed in) ---------- */
+const PRESETS = [
+  { id: 'tens', name: 'Tens', low: false, target: 0, rules: '' },
+  { id: 'ohhell', name: 'Oh Hell', low: false, target: 0, rules: 'Each hand, everyone bids how many tricks they’ll take. The dealer bids last and can’t make the bids add up to the number of tricks.\n\nMake your bid exactly: 10 points plus your bid. Miss it, over or under: 0.\n\nHands go down by one card each round, then back up. Highest total at the end wins.' },
+  { id: 'doudizhu', name: 'Dou Dizhu', low: false, target: 0, rules: 'Three players. Bid 1, 2 or 3 to be the landlord; the highest bid sets the stake. The landlord plays alone against the two farmers.\n\nEach bomb or rocket played doubles the stake.\n\nLandlord wins: landlord +2× stake, each farmer −stake. Farmers win: landlord −2× stake, each farmer +stake.' },
+  { id: 'rummy', name: 'Rummy', low: false, target: 100, rules: 'When someone goes out, they score the value of the cards left in everyone else’s hands (face cards 10, aces 1, the rest as shown).\n\nFirst to the target wins. Change “Game ends at” if you play to a different number.' },
+];
+const PKEY = 'scores-presets';
+let presetRec = null;
+function myPresets(){ try { return JSON.parse(localStorage.getItem(PKEY) || '{}') } catch (e) { return {} } }
+// built-in presets with your changes, then your own
+function presets(){
+  const mine = myPresets(), out = PRESETS.map(p => ({ ...p, ...(mine[p.id] || {}), id: p.id, builtIn: true })).filter(p => !p.hidden);
+  Object.keys(mine).filter(k => !PRESETS.some(p => p.id === k) && !mine[k].hidden).forEach(k => out.push({ ...mine[k], id: k }));
+  return out;
+}
+function savePreset(id, patch){
+  const mine = myPresets(); mine[id] = { ...(mine[id] || {}), ...patch };
+  try { localStorage.setItem(PKEY, JSON.stringify(mine)) } catch (e) {}
+  syncPresets(mine);
+}
+async function syncPresets(mine){   // signed-in editors share presets and rules with their household
+  if (!pb || !isEditor()) return;
+  const value = JSON.stringify(mine), now = new Date().toISOString();
+  try {
+    if (presetRec) presetRec = await pb.collection('app_settings').update(presetRec.id, { value, updated_at: now });
+    else presetRec = await pb.collection('app_settings').create({ key: 'score_presets', value, created_at: now, updated_at: now });
+  } catch (e) {}
+}
+async function loadPresets(){
+  if (!pb || !isEditor()) return;
+  try {
+    presetRec = await pb.collection('app_settings').getFirstListItem(pb.filter('key = {:k} && household = {:h}', { k: 'score_presets', h: me().household }));
+    const theirs = JSON.parse(presetRec.value || '{}'), mine = myPresets();
+    try { localStorage.setItem(PKEY, JSON.stringify({ ...mine, ...theirs })) } catch (e) {}
+    if (ui.pop === 'menu' || ui.pop === 'rules') drawPop();
+  } catch (e) { if (e && e.status === 404) { presetRec = null; if (Object.keys(myPresets()).length) syncPresets(myPresets()) } }
+}
+function applyPreset(id){
+  const p = presets().find(x => x.id === id); if (!p) return;
+  state.preset = id; state.name = p.name; state.low = !!p.low; state.target = p.target || 0; state.over = state.over && checkOver(); save();
+}
+const curPreset = () => state.preset ? presets().find(p => p.id === state.preset) : null;
+
 /* ---------- the game (kept on this device only) ---------- */
 function blank(keep) {
   return { name: keep ? keep.name : 'Scores', players: keep ? keep.players.slice() : [], rounds: [], pending: null,
-    low: keep ? keep.low : false, target: keep ? keep.target : 0, over: false, savedId: '', unsaved: false };
+    low: keep ? keep.low : false, target: keep ? keep.target : 0, preset: keep ? keep.preset || '' : '', over: false, savedId: '', unsaved: false };
 }
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY)) } catch (e) {}
@@ -313,7 +370,7 @@ function render() {
   document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.edit.split(':').map(Number); openEntry({ who: i, round: k }) });
 }
 function topBar() {
-  return `<div class="top"><span class="tools-l"><button class="icon-btn" id="fresh" aria-label="New game">${ICON.trash}</button></span>
+  return `<div class="top"><span class="tools-l"><button class="icon-btn" id="fresh" aria-label="New game">${ICON.trash}</button>${curPreset() ? `<button class="icon-btn" id="rules-btn" aria-label="Rules" style="font-size:18px;font-weight:800">?</button>` : ''}</span>
     <h1><button id="title" aria-label="Rename game">${esc(state.name || 'Scores')}</button></h1>
     <span class="tools-r"><button class="icon-btn" id="hist" aria-label="Past games">${ICON.clock}</button><button class="icon-btn" id="menu" aria-label="Menu">${ICON.menu}</button></span></div>`;
 }
@@ -321,7 +378,8 @@ function wireTop() {
   $('#menu').onclick = () => openPop('menu');
   $('#hist').onclick = openHistory;
   $('#title').onclick = () => openPop('menu', 'name');
-  $('#fresh').onclick = () => { if (state.rounds.length || (state.pending || []).some(v => v != null)) openPop('fresh'); else openPop('menu') };
+  $('#fresh').onclick = () => { if (state.rounds.length || state.players.length || (state.pending || []).some(v => v != null)) openPop('fresh'); else openPop('menu') };
+  const rb = $('#rules-btn'); if (rb) rb.onclick = () => { ui.rules = state.preset; ui.editRules = false; openPop('rules') };
 }
 
 /* ---------- sheets (menus slide up; redraws keep their place) ---------- */
@@ -343,7 +401,11 @@ const head = (sub, title) => `<div class="pop-head"><div>${sub ? `<div class="su
 const POPS = {
   menu() {
     const m = (() => { try { return localStorage.getItem(THEME) || '' } catch (e) { return '' } })();
+    const cur = curPreset();
     return `${head('', 'Game')}
+      <div class="label">Game</div>
+      <div class="presets" id="presets">${presets().map(p => `<button class="pchip" data-p="${esc(p.id)}" aria-pressed="${state.preset === p.id}">${esc(p.name)}</button>`).join('')}<button class="pchip add" id="p-new">+ Save as preset</button></div>
+      ${cur ? `<button class="link" id="p-rules" style="align-self:flex-start">? ${esc(cur.name)} rules</button>` : `<p class="hint" style="margin-top:-6px">Pick a game to fill in who wins and when it ends, and keep its rules handy.</p>`}
       <div class="label">Name</div>
       <input class="field" id="g-name" value="${esc(state.name || '')}" maxlength="30" placeholder="Scores" autocomplete="off">
       <div class="label">Players</div>
@@ -370,9 +432,28 @@ const POPS = {
       <div class="who-line" style="margin-top:-8px">Loads the newest version. Your game and sign-in stay.</div>`;
   },
   fresh() {
-    return `${head('', 'Start a new game?')}
-      <p class="hint">This clears every round. Players and settings stay.</p>
-      <div class="pop-foot"><button class="primary ghost" data-close>Keep playing</button><button class="primary" id="go-fresh">New game</button></div>`;
+    return `${head('', 'Start over?')}
+      <div class="fresh-opts">
+        <button class="primary" id="go-fresh">New game, same players</button>
+        <p class="hint" style="margin:-4px 4px 4px">Clears every round. Players, game and settings stay.</p>
+        <button class="big-danger" id="go-clear">Clear the game and players</button>
+        <p class="hint" style="margin:-4px 4px 4px">Back to an empty sheet: no players, no rounds, no game picked.</p>
+        <button class="primary ghost" data-close>Keep playing</button>
+      </div>`;
+  },
+  rules() {
+    const p = presets().find(x => x.id === ui.rules); if (!p) return head('', 'Rules');
+    const sum = (p.low ? 'Lowest score wins' : 'Highest score wins') + (p.target ? ' · ends at ' + p.target : ' · you end it');
+    if (ui.editRules) return `${head('Rules', esc(p.name))}
+      ${p.builtIn ? '' : `<div class="label">Name</div><input class="field" id="r-name" value="${esc(p.name)}" maxlength="30">`}
+      <div class="label">Rules</div>
+      <textarea class="rtext" id="r-text" placeholder="How you play: dealing, scoring, house rules…">${esc(p.rules || '')}</textarea>
+      <div class="pop-foot"><button class="primary ghost" id="r-cancel">Cancel</button><button class="primary" id="r-save">Save</button></div>`;
+    return `${head(esc(sum), esc(p.name))}
+      <div class="rules${p.rules ? '' : ' empty'}">${p.rules ? esc(p.rules) : 'No rules written yet. Tap Edit rules to add how you play.'}</div>
+      <div class="pop-foot"><button class="primary ghost" id="r-edit">Edit rules</button>${state.preset === p.id ? '' : `<button class="primary" id="r-use">Play ${esc(p.name)}</button>`}</div>
+      ${state.preset === p.id && (!!state.low !== !!p.low || (state.target || 0) !== (p.target || 0)) ? `<button class="link" id="r-upd" style="align-self:flex-start">Save this game’s settings to ${esc(p.name)}</button>` : ''}
+      <button class="danger" id="r-del" style="align-self:center">${p.builtIn ? 'Hide this game' : 'Delete this game'}</button>`;
   },
   entry() {
     const e = ui.entry, name = state.players[e.who], editing = e.round != null;
@@ -421,7 +502,35 @@ Object.assign(POPS, {
   }
 });
 const WIRE = {
+  rules(pop) {
+    const p = presets().find(x => x.id === ui.rules); if (!p) return;
+    const ed = pop.querySelector('#r-edit'); if (ed) ed.onclick = () => { ui.editRules = true; drawPop(); const t = $('#r-text'); t && t.focus() };
+    const sv = pop.querySelector('#r-save'); if (sv) sv.onclick = () => {
+      const name = (pop.querySelector('#r-name') ? pop.querySelector('#r-name').value.trim() : '') || p.name;
+      savePreset(p.id, { rules: pop.querySelector('#r-text').value.replace(/\s+$/, ''), name });
+      if (state.preset === p.id && !p.builtIn) { state.name = name; save() }
+      ui.editRules = false; drawPop(); render();
+    };
+    const cn = pop.querySelector('#r-cancel'); if (cn) cn.onclick = () => { ui.editRules = false; drawPop() };
+    const us = pop.querySelector('#r-use'); if (us) us.onclick = () => { applyPreset(p.id); closePop(); render() };
+    const up = pop.querySelector('#r-upd'); if (up) up.onclick = () => { savePreset(p.id, { low: !!state.low, target: state.target || 0 }); drawPop() };
+    const dl = pop.querySelector('#r-del'); if (dl) dl.onclick = () => {
+      if (dl.dataset.sure !== '1') { dl.dataset.sure = '1'; dl.textContent = p.builtIn ? 'Tap again to hide it' : 'Tap again to delete it'; return }
+      savePreset(p.id, { hidden: true }); if (state.preset === p.id) { state.preset = ''; save() } closePop(); openPop('menu');
+    };
+  },
   menu(pop) {
+    pop.querySelector('#presets').onclick = e => {
+      const b = e.target.closest('[data-p]'); if (!b) return;
+      if (state.preset === b.dataset.p) { state.preset = ''; save(); drawPop(); render(); return }
+      applyPreset(b.dataset.p); drawPop(); render();
+    };
+    pop.querySelector('#p-new').onclick = () => {
+      const id = 'p' + Date.now().toString(36), name = (state.name || '').trim() && state.name !== 'Scores' ? state.name.trim() : 'My game';
+      savePreset(id, { name, low: !!state.low, target: state.target || 0, rules: '' });
+      state.preset = id; save(); ui.rules = id; ui.editRules = true; openPop('rules');
+    };
+    const pr = pop.querySelector('#p-rules'); if (pr) pr.onclick = () => { ui.rules = state.preset; ui.editRules = false; openPop('rules') };
     pop.querySelector('#g-name').oninput = e => { state.name = e.target.value; save(); $('#title') && ($('#title').textContent = state.name || 'Scores') };
     pop.querySelectorAll('[data-name]').forEach(inp => inp.oninput = () => { state.players[+inp.dataset.name] = inp.value; save() });
     pop.querySelectorAll('[data-name]').forEach(inp => inp.onblur = () => { const i = +inp.dataset.name; if (!inp.value.trim()) { state.players[i] = 'Player ' + (i + 1); save(); drawPop() } render() });
@@ -455,7 +564,7 @@ const WIRE = {
       try {
         await pb.collection('users').authWithPassword(ui.liUser, pop.querySelector('#li-p').value);
         if (!me() || !me().household) { pb.authStore.clear(); throw { status: 403 } }
-        ui.liErr = ''; hist.list = null; trySaveLater(); pushLive(); if ((ui.after || 'history') === 'history') openHistory(); else openPop(ui.after);
+        ui.liErr = ''; hist.list = null; trySaveLater(); pushLive(); loadPresets(); if ((ui.after || 'history') === 'history') openHistory(); else openPop(ui.after);
       } catch (err) {
         ui.liErr = err && err.status === 400 ? 'That username and password didn’t match.' : err && err.status === 403 ? 'That login isn’t part of a household yet.' : 'Couldn’t reach the server.';
         drawPop();
@@ -480,7 +589,10 @@ const WIRE = {
       catch (err) { d.textContent = 'Couldn’t delete it' }
     };
   },
-  fresh(pop) { pop.querySelector('#go-fresh').onclick = () => { state = blank(state); save(); closePop(); render() } },
+  fresh(pop) {
+    pop.querySelector('#go-fresh').onclick = () => { state = blank(state); save(); closePop(); render() };
+    pop.querySelector('#go-clear').onclick = () => { state = blank(); save(); closePop(); render() };
+  },
   entry(pop) {
     pop.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
       const k = b.dataset.k; let v = ui.draft;
@@ -695,7 +807,7 @@ document.addEventListener('keydown', e => {
 });
 render();
 scatterMarbles();
-loadLive(); pushLive();
+loadLive(); pushLive(); loadPresets();
 
 /* a few cards and marbles strewn about the table, where they'll show (edges and below the sheet) */
 function scatterMarbles() {
