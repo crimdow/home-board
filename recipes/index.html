@@ -257,6 +257,38 @@ li.dragging .row{transition:none}
 .cin button.send:disabled{opacity:.4}
 .cpend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .cpend .ph{width:64px;height:64px}
+/* crop a photo */
+.crop{position:fixed;inset:0;z-index:70;background:rgba(10,8,8,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  padding:calc(env(safe-area-inset-top,0px) + 14px) 16px calc(env(safe-area-inset-bottom,0px) + 16px);color:#fff;touch-action:none}
+.crop .ch{font-size:14px;font-weight:600;opacity:.8;text-align:center}
+.crop .frame{position:relative;overflow:hidden;border-radius:6px;background:#222;box-shadow:0 0 0 2px rgba(255,255,255,.6),0 20px 60px rgba(0,0,0,.5);touch-action:none;cursor:grab}
+.crop canvas{display:block;width:100%;height:100%}
+.crop .guide{position:absolute;inset:0;pointer-events:none;background:
+  linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 33.33% 0/1px 100% no-repeat,
+  linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 66.66% 0/1px 100% no-repeat,
+  linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 0 33.33%/100% 1px no-repeat,
+  linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 0 66.66%/100% 1px no-repeat}
+.crop .shapes{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.crop .shapes button,.crop .rot{border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:14px;font-weight:600;padding:7px 13px}
+.crop .shapes button[aria-pressed="true"]{background:#fff;color:#111}
+.crop .zoom{display:flex;align-items:center;gap:12px;width:min(100%,420px);font-size:13px;font-weight:600}
+.crop .zoom input{flex:1;accent-color:#fff}
+.crop .acts{display:flex;gap:10px;width:min(100%,420px)}
+.crop .acts button{flex:1;border:0;border-radius:14px;font-size:16px;font-weight:600;padding:13px 0;background:rgba(255,255,255,.14);color:#fff}
+.crop .acts .save{background:#fff;color:#111}
+.crop .acts button:disabled{opacity:.5}
+.ph .edit{position:absolute;left:5px;bottom:5px;border:0;border-radius:8px;background:rgba(20,20,24,.62);color:#fff;font-size:11px;font-weight:600;padding:3px 6px}
+/* PDFs open inside the app */
+.pdfv{position:fixed;inset:0;z-index:65;background:#3a3434;display:flex;flex-direction:column;color:#fff}
+.pdfv .pbar{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 10px;background:#241f1f}
+.pdfv .pbar b{flex:1;min-width:0;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.pdfv .pbar button,.pdfv .pbar a{flex:none;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font-size:14px;font-weight:600;padding:8px 13px;text-decoration:none}
+.pdfv .pbar .done{background:#fff;color:#111}
+.pdfv .pages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 10px calc(env(safe-area-inset-bottom,0px) + 20px);touch-action:pan-x pan-y}
+.pdfv .pg{margin:0 auto 12px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.pdfv .pg canvas{display:block;width:100%;height:100%}
+.pdfv .msg{text-align:center;margin-top:30vh;opacity:.8;font-size:15px}
+
 /* full-screen photo */
 .viewer{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);overflow:auto;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s;-webkit-overflow-scrolling:touch}
 .viewer.on{opacity:1;visibility:visible;transition:opacity .2s}
@@ -413,7 +445,7 @@ const S = { recipes: [], tabs: [], tabRec: null, tab: 'All', q: '', open: null, 
 const FAMTAB = { n: 'Family', c: '#a33d45', key: '\u2665family' };   // the built-in tab of recipes every family household shares
 const own = r => !!(r && me() && r.household === me().household);
 // a plain tab called "Family" is the same thing as the built-in ♥ Family tab, so it never shows as a second one
-const isFamTag = n => String(n).trim().toLowerCase() === 'family';
+const isFamTag = n => /^\u2665?\s*family$/.test(String(n).trim().toLowerCase());
 const isFam = r => !!(r.family || r.tags.some(isFamTag));
 const canEdit = r => isEditor() && (!r || own(r) || (r.family && S.fam));
 const store = { get(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : v }catch{ return d } }, set(k, v){ try{ localStorage.setItem(k, v) }catch{} } };
@@ -446,6 +478,7 @@ const photoUrl = p => p.path || '';
 // photos show as pictures; anything else (PDF, Word, text) shows as a file to open
 const isImg = p => /^image\//.test(p.type || 'image/') && !/\.(pdf|docx?|txt|rtf)$/i.test(p.name || '');
 const DOC_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.5h8l4.5 4.5v14.5h-12.5z"/><path d="M14 2.5V7h4.5M9 12h6M9 15.5h6M9 19h4"/></svg>';
+const isPdf = p => /pdf/i.test(p.type || '') || /\.pdf$/i.test(p.name || '');
 const extOf = p => ((p.name || '').match(/\.([a-z0-9]{1,5})$/i) || [, (p.type || '').split('/').pop() || 'file'])[1].toUpperCase();
 
 /* ---------- tabs: the family's list, kept in app_settings ---------- */
@@ -641,6 +674,7 @@ function paintReader(){
   const docs = r.photos.filter(p => !isImg(p) && photoUrl(p)); fl.hidden = !docs.length;
   docs.forEach(p => {
     const a = el('a', 'file'); a.href = photoUrl(p); a.target = '_blank'; a.rel = 'noopener';
+    if(isPdf(p)) a.onclick = e => { e.preventDefault(); openPdf(p) };
     a.innerHTML = DOC_ICON; a.append(el('b', '', p.name || 'File'), el('i', '', 'Open'));
     fl.append(a);
   });
@@ -778,6 +812,131 @@ $('cSend').onclick = async () => {
   canSend();
 };
 
+/* ---------- crop a photo (makes a new, cropped copy; the original file is left alone) ---------- */
+function addCropBtn(d, list, i, repaint){
+  const b = el('button', 'edit', 'Crop'); b.type = 'button'; b.setAttribute('aria-label', 'Crop or turn this photo');
+  b.onclick = e => { e.stopPropagation(); cropPhoto(list[i], np => { const was = list[i]; list[i] = np;
+    if(S.edit.newPhotos.includes(was.id)) pb.collection('binder_files').delete(was.id).catch(() => {});   // a copy made in this edit isn't needed any more
+    S.edit.newPhotos.push(np.id); repaint() }) };
+  d.onclick = e => { if(!e.target.closest('button')) b.onclick(e) };
+  d.append(b);
+}
+function cropPhoto(p, done){
+  const SHAPES = [['orig', 'Original'], ['1', 'Square'], ['1.333', '4:3'], ['0.75', '3:4']];
+  const st = { rot: 0, zoom: 1, cx: .5, cy: .5, shape: 'orig' };
+  const box = el('div', 'crop'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Crop photo');
+  box.innerHTML = `<div class="ch">Drag to move · pinch or slide to zoom</div>
+    <div class="shapes">${SHAPES.map(s => `<button type="button" data-s="${s[0]}">${s[1]}</button>`).join('')}<button type="button" class="rot" aria-label="Turn">↻ Turn</button></div>
+    <div class="frame"><canvas></canvas><div class="guide"></div></div>
+    <label class="zoom">Zoom <input type="range" min="1" max="5" step="0.01" value="1" aria-label="Zoom"></label>
+    <div class="acts"><button type="button" class="cancel">Cancel</button><button type="button" class="save">Save</button></div>`;
+  document.body.append(box);
+  const frame = box.querySelector('.frame'), cv = box.querySelector('canvas'), ctx = cv.getContext('2d'), slider = box.querySelector('input');
+  const img = new Image(); img.crossOrigin = 'anonymous';
+  const dims = () => st.rot % 180 ? [img.naturalHeight, img.naturalWidth] : [img.naturalWidth, img.naturalHeight];
+  const aspect = () => { const [W, H] = dims(); return st.shape === 'orig' ? W / H : +st.shape };
+  // the part of the (turned) picture inside the frame, in picture pixels
+  function region(){
+    const [W, H] = dims(), a = aspect();
+    let w = W / st.zoom, h = w / a; if(h > H / st.zoom){ h = H / st.zoom; w = h * a }
+    const x = Math.min(Math.max(st.cx * W - w / 2, 0), W - w), y = Math.min(Math.max(st.cy * H - h / 2, 0), H - h);
+    st.cx = (x + w / 2) / W; st.cy = (y + h / 2) / H;
+    return { x, y, w, h };
+  }
+  function drawTo(c, g, r, dw, dh){
+    const [W, H] = dims(); g.save(); g.clearRect(0, 0, c.width, c.height);
+    g.scale(dw / r.w, dh / r.h); g.translate(-r.x, -r.y);
+    if(st.rot === 90){ g.translate(W, 0); g.rotate(Math.PI / 2) } else if(st.rot === 180){ g.translate(W, H); g.rotate(Math.PI) } else if(st.rot === 270){ g.translate(0, H); g.rotate(-Math.PI / 2) }
+    g.drawImage(img, 0, 0); g.restore();
+  }
+  function size(){
+    const a = aspect(), maxW = Math.min(innerWidth - 32, 560), maxH = innerHeight - 260;
+    let fw = maxW, fh = fw / a; if(fh > maxH){ fh = maxH; fw = fh * a }
+    frame.style.width = fw + 'px'; frame.style.height = fh + 'px';
+    const k = Math.min(devicePixelRatio || 1, 2); cv.width = Math.round(fw * k); cv.height = Math.round(fh * k);
+  }
+  function paint(){ if(!img.naturalWidth) return; const r = region(); drawTo(cv, ctx, r, cv.width, cv.height); slider.value = st.zoom;
+    box.querySelectorAll('[data-s]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === st.shape))) }
+  img.onload = () => { size(); paint() };
+  img.onerror = () => { toast('Couldn’t open that photo.'); close() };
+  img.src = photoUrl(p);
+  const onResize = () => { size(); paint() }; addEventListener('resize', onResize);
+  box.querySelector('.shapes').onclick = e => { const b = e.target.closest('button'); if(!b) return;
+    if(b.classList.contains('rot')){ st.rot = (st.rot + 90) % 360; st.cx = st.cy = .5 } else st.shape = b.dataset.s;
+    size(); paint() };
+  const pts = {}; let last = null, pinch = null;
+  const ids = () => Object.keys(pts);
+  frame.addEventListener('pointerdown', e => { frame.setPointerCapture(e.pointerId); pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if(ids().length === 2){ const [a, b] = ids().map(k => pts[k]); pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: st.zoom } }
+    last = { x: e.clientX, y: e.clientY } });
+  frame.addEventListener('pointermove', e => {
+    if(!pts[e.pointerId]) return; pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if(ids().length >= 2 && pinch){ const [a, b] = ids().map(k => pts[k]); st.zoom = Math.max(1, Math.min(5, pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d)); paint(); return }
+    const r = region(), [W, H] = dims(), k = r.w / frame.clientWidth;   // picture pixels per screen pixel
+    st.cx -= (e.clientX - last.x) * k / W; st.cy -= (e.clientY - last.y) * k / H; last = { x: e.clientX, y: e.clientY }; paint();
+  });
+  const up = e => { delete pts[e.pointerId]; pinch = null; const l = ids()[0]; if(l) last = { ...pts[l] } };
+  frame.addEventListener('pointerup', up); frame.addEventListener('pointercancel', up);
+  frame.addEventListener('wheel', e => { e.preventDefault(); st.zoom = Math.max(1, Math.min(5, st.zoom * (e.deltaY < 0 ? 1.06 : 1 / 1.06))); paint() }, { passive: false });
+  slider.oninput = () => { st.zoom = +slider.value; paint() };
+  function close(){ removeEventListener('resize', onResize); box.remove() }
+  box.querySelector('.cancel').onclick = close;
+  box.querySelector('.save').onclick = async e => {
+    const btn = e.currentTarget; btn.disabled = true; btn.textContent = 'Saving…';
+    try{
+      const r = region(), k = Math.min(1, 2400 / Math.max(r.w, r.h));
+      const out = document.createElement('canvas'); out.width = Math.round(r.w * k); out.height = Math.round(r.h * k);
+      drawTo(out, out.getContext('2d'), r, out.width, out.height);
+      const blob = await new Promise((ok, no) => out.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/jpeg', .9));
+      const base = (p.name || 'photo').replace(/\.[^.]+$/, '');
+      const np = await uploadPhoto(new File([blob], base + '-cropped.jpg', { type: 'image/jpeg' }));
+      close(); done(np);
+    }catch(err){ btn.disabled = false; btn.textContent = 'Save'; toast('Couldn’t save the cropped photo.') }
+  };
+}
+
+/* ---------- PDFs open inside the app (PDF.js in ./pdfjs/) ---------- */
+let pdfLib = null;
+async function openPdf(p){
+  const box = el('div', 'pdfv'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', p.name || 'PDF');
+  box.innerHTML = `<div class="pbar"><button type="button" class="done">Done</button><b></b><button type="button" class="zm" aria-label="Zoom">Zoom</button><a target="_blank" rel="noopener">Open</a></div><div class="pages"><p class="msg">Opening…</p></div>`;
+  box.querySelector('b').textContent = p.name || 'PDF'; box.querySelector('a').href = photoUrl(p);
+  document.body.append(box);
+  const pages = box.querySelector('.pages'); let alive = true, zoom = 1, doc = null, io = null, task = null;
+  box.querySelector('.done').onclick = () => { alive = false; io && io.disconnect(); try{ task && task.destroy() }catch(e){} box.remove() };
+  try{
+    if(!pdfLib){ pdfLib = await import('./pdfjs/pdf.min.js'); pdfLib.GlobalWorkerOptions.workerSrc = new URL('./pdfjs/pdf.worker.min.js', location.href).href }
+    task = pdfLib.getDocument({ url: photoUrl(p), standardFontDataUrl: new URL('./pdfjs/standard_fonts/', location.href).href,
+      wasmUrl: new URL('./pdfjs/wasm/', location.href).href, isEvalSupported: false });
+    doc = await task.promise;
+    if(!alive) return;
+  }catch(err){ pages.innerHTML = '<p class="msg">Couldn’t open this PDF here. Tap Open to see it in Safari.</p>'; return }
+  const sizes = [];
+  for(let n = 1; n <= doc.numPages; n++){ const pg = await doc.getPage(n); sizes.push(pg.getViewport({ scale: 1 })) }
+  function layout(){
+    if(!alive) return;
+    pages.textContent = ''; io && io.disconnect();
+    const avail = pages.clientWidth - 20, k = Math.min(devicePixelRatio || 1, 2);
+    io = new IntersectionObserver(es => es.forEach(en => { if(en.isIntersecting && !en.target.dataset.done){ en.target.dataset.done = '1'; draw(en.target) } }), { root: pages, rootMargin: '600px 0px' });
+    sizes.forEach((v, i) => {
+      const w = avail * zoom, h = w * v.height / v.width, d = el('div', 'pg');
+      d.style.width = w + 'px'; d.style.height = h + 'px'; d.dataset.n = i + 1; d.dataset.k = k; pages.append(d); io.observe(d);
+    });
+  }
+  async function draw(d){
+    try{
+      const pg = await doc.getPage(+d.dataset.n), w = parseFloat(d.style.width), k = +d.dataset.k;
+      const v = pg.getViewport({ scale: w / pg.getViewport({ scale: 1 }).width * k });
+      const c = document.createElement('canvas'); c.width = Math.floor(v.width); c.height = Math.floor(v.height);
+      await pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+      if(alive && d.isConnected) d.append(c);
+    }catch(e){}
+  }
+  box.querySelector('.zm').onclick = () => { zoom = zoom >= 2 ? 1 : zoom + .5; box.querySelector('.zm').textContent = zoom === 1 ? 'Zoom' : zoom + '×';
+    const f = pages.scrollTop / Math.max(1, pages.scrollHeight); layout(); pages.scrollTop = f * pages.scrollHeight };
+  layout();
+}
+
 /* ---------- full-screen photo ---------- */
 function view(src){ $('vImg').src = src; $('viewer').classList.remove('big'); $('viewer').classList.add('on') }
 $('vClose').onclick = e => { e.stopPropagation(); $('viewer').classList.remove('on') };
@@ -790,7 +949,8 @@ $('viewer').onclick = () => $('viewer').classList.remove('on');
 /* ---------- editor ---------- */
 function openEditor(id){
   const r = id ? S.recipes.find(x => x.id === id) : null;
-  S.edit = r ? JSON.parse(JSON.stringify(r)) : { id: '', name: '', tags: S.tab !== 'All' && !S.q.trim() ? [S.tab] : [], ingredients: '', steps: '', note: '', src: '', photos: [], pinned: false };
+  S.edit = r ? JSON.parse(JSON.stringify(r)) : { id: '', name: '', tags: S.tab !== 'All' && S.tab !== FAMTAB.key && !S.q.trim() ? [S.tab] : [], ingredients: '', steps: '', note: '', src: '', photos: [], pinned: false,
+    family: S.tab === FAMTAB.key && !S.q.trim() && S.fam };   // added from the ♥ Family tab: shared, not a tab called "♥family"
   S.edit.newPhotos = []; S.edit.note_photos = S.edit.note_photos || []; S.edit.nUploading = [];
   if(S.edit.tags.some(isFamTag) && S.fam && (!r || own(r))) S.edit.family = true;   // an old "Family" tag becomes the real switch
   $('eShare').hidden = !(S.fam && (!r || own(r))); $('eFam').setAttribute('aria-pressed', String(!!S.edit.family));
@@ -815,8 +975,8 @@ function paintEdPhotos(){
   const box = $('ePhotos'); box.textContent = '';
   S.edit.photos.forEach((p, i) => {
     const d = el('div', 'ph');
-    if(isImg(p)) d.style.backgroundImage = 'url("' + photoUrl(p).replace(/"/g, '%22') + '")';
-    else { d.classList.add('doc'); d.innerHTML = DOC_ICON; d.append(el('span', '', extOf(p))); d.title = p.name || '' }
+    if(isImg(p)){ d.style.backgroundImage = 'url("' + photoUrl(p).replace(/"/g, '%22') + '")'; addCropBtn(d, S.edit.photos, i, paintEdPhotos) }
+    else { d.classList.add('doc'); d.innerHTML = DOC_ICON; d.append(el('span', '', extOf(p))); d.title = p.name || ''; if(isPdf(p)) d.onclick = e => { if(!e.target.closest('button')) openPdf(p) } }
     const x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + (isImg(p) ? 'photo' : 'file'));
     x.onclick = () => { S.edit.photos.splice(i, 1); paintEdPhotos() };
     d.appendChild(x); box.appendChild(d);
@@ -831,6 +991,7 @@ function paintEdNPhotos(){
   const box = $('eNPhotos'); box.textContent = '';
   S.edit.note_photos.forEach((p, i) => {
     const d = el('div', 'ph'); d.style.backgroundImage = 'url("' + photoUrl(p).replace(/"/g, '%22') + '")';
+    addCropBtn(d, S.edit.note_photos, i, paintEdNPhotos);
     const x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove photo');
     x.onclick = () => { S.edit.note_photos.splice(i, 1); paintEdNPhotos() };
     d.appendChild(x); box.appendChild(d);
