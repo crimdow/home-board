@@ -111,6 +111,13 @@ li.dragging .row{transition:none}
 .fab{position:absolute;right:42px;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);width:58px;height:58px;border:0;border-radius:29px;background:var(--red);display:grid;place-items:center;box-shadow:0 6px 16px rgba(0,0,0,.25);z-index:5}
 .fab svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2.8;stroke-linecap:round}
 
+/* home-screen app: a solid strip behind the status bar in the same red as the strip under the home bar,
+   instead of iOS blurring whatever scrolls up under the clock */
+@media (display-mode: standalone){
+  body::before{content:'';position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top,0px) + 12px);background:var(--chin);z-index:30;pointer-events:none}
+  .pdfv .pbar{background:var(--chin)}
+}
+
 /* ---------- drawer of tabs (slides out from the right) ---------- */
 .scrim{position:fixed;inset:0;background:transparent;opacity:0;pointer-events:none;transition:opacity .25s,visibility 0s .25s;visibility:hidden;z-index:20}
 .scrim.on{background:var(--scrim);opacity:1;pointer-events:auto;visibility:visible;transition:opacity .25s}
