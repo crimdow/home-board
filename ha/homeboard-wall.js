@@ -6,7 +6,7 @@
    Lives at /config/www/homeboard-wall.js and is loaded as the dashboard resource /local/homeboard-wall.js?v=N. */
 (function () {
   "use strict";
-  var VERSION = "1.44.0";
+  var VERSION = "1.45.0";
   var CLASSIC = {
     light: { bg: "#e4e5e8", ink: "#2b2e33", muted: "#7a7f88", chip: "#d5d7db", sheet: "#eeeff1", field: "#d9dbdf", hair: "#d0d2d6", accent: "#4f7bd4", onAccent: "#ffffff" },
     dark: { bg: "#1d1e22", ink: "#e4e4e2", muted: "#8b9098", chip: "#2a2b30", sheet: "#25262b", field: "#26272c", hair: "#2c2d32", accent: "#5f86d6", onAccent: "#ffffff" }
@@ -1143,42 +1143,65 @@
       }
       return "";
     }
-    _settingsPage() {
+    _settingsPage() {   // a short list; each row opens its own page (settings/0, settings/1, ...)
+      var secs = this._setSections(), r = this._route;
+      if (r[1] != null && secs[r[1]]) {
+        var s = secs[r[1]];
+        return '<div class="page settings sub"><div class="head"><button class="gear back2" data-go="settings" aria-label="Back to Settings">' + icon("mdi:chevron-left", 40) + "</button>" +
+          "<h1>" + esc(s.name) + "</h1>" + (s.toggle ? this._tgl(s.toggle) : "") + "</div>" +
+          '<div class="scroll"><div class="stack">' + s.body() + "</div></div></div>";
+      }
+      var rows = secs.map(function (s, i) {
+        return '<button class="setlink" data-go="settings/' + i + '"><span class="sq" style="background:' + s.color + '">' + icon(s.icon, 26) + "</span>" +
+          "<b>" + esc(s.name) + "</b><i>" + esc(s.summary) + "</i>" + icon("mdi:chevron-right", 28) + "</button>";
+      }).join("");
+      return '<div class="page settings">' + this._head("Settings", "home") + '<div class="scroll"><div class="stack"><div class="card set list">' + rows + "</div></div></div></div>";
+    }
+    _setSections() {
       var st = this._set(), a = st.alarm, o = st.outside, out = [], num = (id) => { var s = this._s(id); return s ? Math.round(+s.state) : ""; };
+      var tm = (id) => { var s = this._s(id); if (!s) return ""; var p = String(s.state).split(":"), d = new Date(); d.setHours(+p[0], +p[1], 0, 0); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); };
       if (this._s(a.enabled)) {
-        var ringing = this._on(a.ringing), snz = this._s(a.snooze_timer), snoozing = snz && snz.state === "active";
-        var days = String((this._s(a.days) || {}).state || "").split(","), next = this._nextAlarm(a);
-        var h = '<div class="card set"><div class="sethead"><span class="ic" style="background:' + (this._on(a.enabled) ? C.violet : "var(--chip)") + ";color:" + (this._on(a.enabled) ? "#fff" : C.violet) + '">' + icon("mdi:alarm", 34) + "</span><b>Bed alarm</b>" + this._tgl(a.enabled) + "</div>";
-        if (ringing || snoozing) h += '<div class="ringbar"><b>' + (ringing ? "Shaking now" : "Snoozing") + "</b>" +
-          (ringing ? '<button class="pill" data-runscript="' + esc(a.snooze_now) + '">Snooze</button>' : "") + '<button class="pill stop" data-runscript="' + esc(a.stop) + '">Stop</button></div>';
-        h += '<div class="setrow"><span class="k">Wake time</span>' + this._timeIn(a.time) + "</div>" +
-          '<div class="setrow"><span class="k">Days</span><div class="days">' + DAYS.map(function (d) {
-            return '<button class="' + (days.indexOf(d[0]) >= 0 ? "on" : "") + '" data-day="' + d[0] + '" aria-label="' + d[0] + '">' + d[1] + "</button>";
-          }).join("") + "</div></div>" +
-          '<div class="setrow"><span class="k">Pattern</span>' + this._seg("setsel", a.pattern, (this._s(a.pattern) || {}).state, [["Steady", "Steady"], ["Pulse", "Pulse"]]) + "</div>" +
-          '<div class="setrow"><span class="k">Stop after</span>' + this._seg("setnum", a.stop_after, num(a.stop_after), [[5, "5"], [10, "10"], [15, "15 min"]]) + "</div>" +
-          '<div class="setrow"><span class="k">Snooze</span>' + this._seg("setnum", a.snooze, num(a.snooze), [[0, "Off"], [5, "5"], [9, "9 min"]]) + "</div>" +
-          '<div class="setrow"><span class="k">' + (next ? "Next: " + esc(next) : "Not set") + '</span><button class="pill" data-runscript="' + esc(a.test) + '">Test shake</button></div></div>';
-        out.push(h);
+        var next = this._nextAlarm(a);
+        out.push({ name: "Bed alarm", icon: "mdi:alarm", color: C.violet, toggle: a.enabled,
+          summary: this._on(a.ringing) ? "Shaking now" : !this._on(a.enabled) ? "Off" : next ? next.replace("Tomorrow", "Tmrw") : "No days",
+          body: () => {
+            var ringing = this._on(a.ringing), snz = this._s(a.snooze_timer), snoozing = snz && snz.state === "active";
+            var days = String((this._s(a.days) || {}).state || "").split(",");
+            var h = "";
+            if (ringing || snoozing) h += '<div class="ringbar"><b>' + (ringing ? "Shaking now" : "Snoozing") + "</b>" +
+              (ringing ? '<button class="pill" data-runscript="' + esc(a.snooze_now) + '">Snooze</button>' : "") + '<button class="pill stop" data-runscript="' + esc(a.stop) + '">Stop</button></div>';
+            return h + '<div class="card set">' +
+              '<div class="setrow first"><span class="k">Wake time</span>' + this._timeIn(a.time) + "</div>" +
+              '<div class="setrow"><span class="k">Days</span><div class="days">' + DAYS.map(function (d) {
+                return '<button class="' + (days.indexOf(d[0]) >= 0 ? "on" : "") + '" data-day="' + d[0] + '" aria-label="' + d[0] + '">' + d[1] + "</button>";
+              }).join("") + "</div></div>" +
+              '<div class="setrow"><span class="k">Pattern</span>' + this._seg("setsel", a.pattern, (this._s(a.pattern) || {}).state, [["Steady", "Steady"], ["Pulse", "Pulse"]]) + "</div>" +
+              '<div class="setrow"><span class="k">Stop after</span>' + this._seg("setnum", a.stop_after, num(a.stop_after), [[5, "5"], [10, "10"], [15, "15 min"]]) + "</div>" +
+              '<div class="setrow"><span class="k">Snooze</span>' + this._seg("setnum", a.snooze, num(a.snooze), [[0, "Off"], [5, "5"], [9, "9 min"]]) + "</div></div>" +
+              '<div class="note out">' + (next ? "Next: " + esc(next) : this._on(a.enabled) ? "No days picked" : "The alarm is off") + "</div>" +
+              '<button class="card set wbtn" data-runscript="' + esc(a.test) + '">Test shake</button>';
+          } });
       }
       if (this._s(o.enabled)) {
         var mode = (this._s(o.on_mode) || {}).state, col = (this._s(o.colour) || {}).state;
-        var h2 = '<div class="card set"><div class="sethead"><span class="ic" style="background:' + (this._on(o.enabled) ? C.amber : "var(--chip)") + ";color:" + (this._on(o.enabled) ? "#fff" : C.amber) + '">' + icon("mdi:post-lamp", 34) + "</span><b>Outside lights</b>" + this._tgl(o.enabled) + "</div>" +
-          '<div class="setrow"><span class="k">On</span><div class="rowr">' + this._seg("setsel", o.on_mode, mode, [["Sunset", "Sunset"], ["Set time", "Set time"]]) + (mode === "Set time" ? this._timeIn(o.on_time) : "") + "</div></div>" +
-          (mode === "Sunset" ? '<div class="note">30 minutes before sunset</div>' : "") +
-          '<div class="setrow"><span class="k">Off</span>' + this._timeIn(o.off_time) + "</div>" +
-          (this._s(o.morning) ? '<div class="setrow"><span class="k">Mornings too</span>' + this._tgl(o.morning) + "</div>" + '<div class="note">2 hours before sunrise, off at sunrise</div>' : "") +
-          '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.brightness, num(o.brightness), [[1, "1%"], [50, "50%"], [100, "100%"]]) + "</div>" +
-          '<div class="setrow col"><span class="k">Colour: ' + esc(col || "") + '</span><div class="swatches">' + OUT_COLOURS.map(function (x) {
-            return '<button class="sw' + (x.name === col ? " picked" : "") + '" data-setsel="' + esc(o.colour) + '" data-v="' + esc(x.name) + '" aria-label="' + esc(x.name) + '" style="--c1:' + x.c[0] + ";--c2:" + x.c[1] + '"></button>';
-          }).join("") + "</div></div></div>";
-        out.push(h2);
+        out.push({ name: "Outside lights", icon: "mdi:post-lamp", color: C.amber, toggle: o.enabled,
+          summary: !this._on(o.enabled) ? "Off" : (mode === "Set time" ? tm(o.on_time) : "Sunset") + " \u2013 " + tm(o.off_time),
+          body: () => '<div class="card set">' +
+            '<div class="setrow first"><span class="k">On</span><div class="rowr">' + this._seg("setsel", o.on_mode, mode, [["Sunset", "Sunset"], ["Set time", "Set time"]]) + "</div></div>" +
+            (mode === "Set time" ? '<div class="setrow"><span class="k">On at</span>' + this._timeIn(o.on_time) + "</div>" : '<div class="note">30 minutes before sunset</div>') +
+            '<div class="setrow"><span class="k">Off</span>' + this._timeIn(o.off_time) + "</div>" +
+            (this._s(o.morning) ? '<div class="setrow"><span class="k">Mornings too</span>' + this._tgl(o.morning) + "</div>" + '<div class="note">2 hours before sunrise, off at sunrise</div>' : "") +
+            '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.brightness, num(o.brightness), [[1, "1%"], [50, "50%"], [100, "100%"]]) + "</div>" +
+            '<div class="setrow col"><span class="k">Colour: ' + esc(col || "") + '</span><div class="swatches">' + OUT_COLOURS.map(function (x) {
+              return '<button class="sw' + (x.name === col ? " picked" : "") + '" data-setsel="' + esc(o.colour) + '" data-v="' + esc(x.name) + '" aria-label="' + esc(x.name) + '" style="--c1:' + x.c[0] + ";--c2:" + x.c[1] + '"></button>';
+            }).join("") + "</div></div></div>" });
       }
-      out.push('<div class="card set"><div class="sethead"><span class="ic" style="background:var(--chip);color:' + C.teal + '">' + icon("mdi:theme-light-dark", 34) + "</span><b>Appearance</b></div>" +
-        (this._inHB ? '<div class="note">Follows Home Board’s own Light / Dark setting here.</div>'
-          : '<div class="setrow"><span class="k">Mode</span>' + this._seg("look", "x", this._mode, [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]]) + "</div>" +
-            '<div class="note">Just on this device.</div>') + "</div>");
-      return '<div class="page settings">' + this._head("Settings", "home") + '<div class="scroll"><div class="stack">' + out.join("") + "</div></div></div>";
+      out.push({ name: "Appearance", icon: "mdi:theme-light-dark", color: C.teal,
+        summary: this._inHB ? "Follows Home Board" : { light: "Light", dark: "Dark", auto: "Auto" }[this._mode] || "Auto",
+        body: () => '<div class="card set">' + (this._inHB ? '<div class="note first">Follows Home Board’s own Light / Dark setting here.</div>'
+          : '<div class="setrow first"><span class="k">Mode</span>' + this._seg("look", "x", this._mode, [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]]) + "</div>") + "</div>" +
+          (this._inHB ? "" : '<div class="note out">Just on this device.</div>') });
+      return out;
     }
     _modeShown(id) {   // a mode just tapped shows straight away, until Home Assistant catches up
       var o = this._modeOpt; if (o && o.id === id && Date.now() < o.until) return o.v;
@@ -1789,6 +1812,44 @@ ha-icon { display: flex; }
 :host([narrow]) .days button { width: 36px; height: 36px; font-size: 16px; }
 :host([narrow]) .days { gap: 4px; }
 :host([narrow]) .head .gear { width: 56px; height: 56px; }
+.setlink { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 4px; border-top: 2px solid var(--bg); font-size: 24px; }
+.setlink:first-child { border-top: 0; }
+.setlink .sq { width: 46px; height: 46px; border-radius: 13px; color: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
+.setlink b { flex: 1; font-weight: 700; }
+.setlink i { font-style: normal; font-size: 19px; font-weight: 600; color: var(--muted); }
+.setlink > ha-icon:last-child { color: var(--muted); opacity: .6; }
+.card.set.list { padding: 8px 20px; gap: 0; }
+.setrow.first, .note.first { border-top: 0; }
+.note.out { margin: -8px 8px 0; }
+.wbtn { align-items: center; font-size: 22px; font-weight: 700; padding: 20px; color: var(--accent); }
+.page.settings.sub .head .tgl { margin-left: auto; }
+.page.settings.sub .head h1 { flex: 1; color: var(--ink); }
+:host([narrow]) .page.settings .head h1 { font-size: 28px; font-weight: 700; letter-spacing: -.3px; }
+:host([narrow]) .page.settings { gap: 12px; }
+:host([narrow]) .page.settings .stack { gap: 14px; }
+:host([narrow]) .card.set { padding: 4px 16px; border-radius: 18px; }
+:host([narrow]) .card.set.list { padding: 0 14px; }
+:host([narrow]) .setlink { font-size: 17px; padding: 12px 0; gap: 12px; border-top-width: 1px; }
+:host([narrow]) .setlink .sq { width: 32px; height: 32px; border-radius: 9px; }
+:host([narrow]) .setlink b { font-weight: 600; }
+:host([narrow]) .setlink i { font-size: 15px; font-weight: 500; }
+:host([narrow]) .setrow { min-height: 52px; border-top-width: 1px; padding-top: 0; }
+:host([narrow]) .setrow .k { font-size: 16px; font-weight: 600; color: var(--ink); }
+:host([narrow]) .seg2 button { font-size: 14px; font-weight: 600; padding: 7px 12px; }
+:host([narrow]) .days button { width: 32px; height: 32px; font-size: 14px; font-weight: 600; }
+:host([narrow]) .tin { font-size: 17px; font-weight: 600; padding: 6px 10px; border-radius: 10px; }
+:host([narrow]) .tgl { width: 52px; height: 32px; border-radius: 16px; }
+:host([narrow]) .tgl span { width: 26px; height: 26px; border-radius: 13px; top: 3px; left: 3px; }
+:host([narrow]) .tgl.on span { left: 23px; }
+:host([narrow]) .note { font-size: 13px; font-weight: 500; margin: -6px 0 6px; }
+:host([narrow]) .note.out { margin: -6px 6px 0; }
+:host([narrow]) .setrow.col { padding: 10px 0 12px; }
+:host([narrow]) .card.set .sw { width: 34px; height: 34px; }
+:host([narrow]) .card.set .swatches { gap: 8px; }
+:host([narrow]) .wbtn { font-size: 16px; font-weight: 600; padding: 14px; }
+:host([narrow]) .ringbar { font-size: 16px; border-radius: 14px; }
+:host([narrow]) .ringbar .pill, :host([narrow]) .card.set .pill { font-size: 15px; padding: 9px 16px; }
+:host([narrow]) .page.settings.sub .head .gear { width: 44px; height: 44px; }
 .camtools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .modecard { padding: 14px 16px 16px; gap: 10px; }
 .modecard .mlabel { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
