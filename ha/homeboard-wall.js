@@ -6,7 +6,7 @@
    Lives at /config/www/homeboard-wall.js and is loaded as the dashboard resource /local/homeboard-wall.js?v=N. */
 (function () {
   "use strict";
-  var VERSION = "1.47.0";
+  var VERSION = "1.47.1";
   var CLASSIC = {
     light: { bg: "#e4e5e8", ink: "#2b2e33", muted: "#7a7f88", chip: "#d5d7db", sheet: "#eeeff1", field: "#d9dbdf", hair: "#d0d2d6", accent: "#4f7bd4", onAccent: "#ffffff" },
     dark: { bg: "#1d1e22", ink: "#e4e4e2", muted: "#8b9098", chip: "#2a2b30", sheet: "#25262b", field: "#26272c", hair: "#2c2d32", accent: "#5f86d6", onAccent: "#ffffff" }
@@ -868,7 +868,7 @@
           var key = esc(main.join(","));
           h += '<div class="levels">' + [25, 100].map(function (lv) {
             var cur = on && (lv === 25 ? bri < 63 : bri >= 63);
-            return '<button class="lvl' + (cur ? " on" : "") + '" data-level="' + lv + '" data-ids="' + key + '">' + lv + "%</button>";
+            return '<button class="lvl' + (cur ? " on" : "") + '" data-level="' + lv + '" data-ids="' + key + '">' + (lv === 1 ? "Glow" : lv + "%") + "</button>";
           }).join("") + "</div>";
         }
         return h + "</div>";
@@ -882,7 +882,7 @@
       var near = L.reduce(function (a, b) { return Math.abs(b - bri) < Math.abs(a - bri) ? b : a; }, L[0]);
       return '<div class="levels' + (L.length === 3 ? " t3" : "") + '">' + L.map(function (lv) {
         var cur = on && lv === near;
-        return '<button class="lvl' + (cur ? " on" : "") + '" data-level="' + lv + '" data-ids="' + key + '">' + lv + "%</button>";
+        return '<button class="lvl' + (cur ? " on" : "") + '" data-level="' + lv + '" data-ids="' + key + '">' + (lv === 1 ? "Glow" : lv + "%") + "</button>";
       }).join("") + "</div>";
     }
     _members(ids) {   // light groups opened up into their bulbs
@@ -1205,7 +1205,7 @@
             (mode === "Set time" ? '<div class="setrow"><span class="k">On at</span>' + this._timeIn(o.on_time) + "</div>" : '<div class="note">30 minutes before sunset</div>') +
             '<div class="setrow"><span class="k">Off</span>' + this._timeIn(o.off_time) + "</div>" +
             (this._s(o.morning) ? '<div class="setrow"><span class="k">Mornings too</span>' + this._tgl(o.morning) + "</div>" + '<div class="note">2 hours before sunrise, off at sunrise</div>' : "") +
-            '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.brightness, num(o.brightness), [[1, "1%"], [50, "50%"], [100, "100%"]]) + "</div>" +
+            '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.brightness, num(o.brightness), [[1, "Glow"], [50, "50%"], [100, "100%"]]) + "</div>" +
             '<div class="setrow col"><span class="k">Colour: ' + esc(col || "") + '</span><div class="swatches">' + OUT_COLOURS.map(function (x) {
               return '<button class="sw' + (x.name === col ? " picked" : "") + '" data-setsel="' + esc(o.colour) + '" data-v="' + esc(x.name) + '" aria-label="' + esc(x.name) + '" style="--c1:' + x.c[0] + ";--c2:" + x.c[1] + '"></button>';
             }).join("") + "</div></div></div>" });
