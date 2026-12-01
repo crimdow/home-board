@@ -6,7 +6,7 @@
    Lives at /config/www/homeboard-wall.js and is loaded as the dashboard resource /local/homeboard-wall.js?v=N. */
 (function () {
   "use strict";
-  var VERSION = "1.43.2";
+  var VERSION = "1.44.0";
   var CLASSIC = {
     light: { bg: "#e4e5e8", ink: "#2b2e33", muted: "#7a7f88", chip: "#d5d7db", sheet: "#eeeff1", field: "#d9dbdf", hair: "#d0d2d6", accent: "#4f7bd4", onAccent: "#ffffff" },
     dark: { bg: "#1d1e22", ink: "#e4e4e2", muted: "#8b9098", chip: "#2a2b30", sheet: "#25262b", field: "#26272c", hair: "#2c2d32", accent: "#5f86d6", onAccent: "#ffffff" }
@@ -22,6 +22,16 @@
     { name: "Blue", c: ["#36a3ff", "#0047ff"], rgb: [0, 80, 255] },
     { name: "Green", c: ["#3cf07a", "#00a83e"], rgb: [0, 255, 0] }
   ];
+  // Settings page (gear on the wall's home page): Home Assistant helpers it shows and changes; config `settings:` may override any id
+  var SETTINGS = {
+    alarm: { enabled: "input_boolean.bed_alarm", ringing: "input_boolean.bed_alarm_ringing", time: "input_datetime.bed_alarm_time", days: "input_text.bed_alarm_days",
+      stop_after: "input_number.bed_alarm_stop_after", snooze: "input_number.bed_alarm_snooze", pattern: "input_select.bed_alarm_pattern",
+      snooze_timer: "timer.bed_alarm_snooze_timer", stop: "script.bed_alarm_stop", snooze_now: "script.bed_alarm_snooze", test: "script.bed_alarm_test" },
+    outside: { enabled: "input_boolean.outside_schedule", morning: "input_boolean.outside_morning", on_mode: "input_select.outside_on_mode", on_time: "input_datetime.outside_on_time",
+      off_time: "input_datetime.outside_off_time", brightness: "input_number.outside_brightness", colour: "input_select.outside_colour" }
+  };
+  var OUT_COLOURS = [{ name: "Warm white", c: ["#ffe2b0", "#ffb35c"] }, { name: "Candlelight", c: ["#ffb347", "#ff5e00"] }].concat(SWATCHES.slice(1).map(function (x) { return { name: x.name, c: x.c }; }));
+  var DAYS = [["sun", "S"], ["mon", "M"], ["tue", "T"], ["wed", "W"], ["thu", "T"], ["fri", "F"], ["sat", "S"]];
   var MODES = [   // the girls' rooms
     { v: "Sleep", l: "Sleep", i: "mdi:weather-night", cls: "sleep" },
     { v: "Wake up", l: "Wake", i: "mdi:weather-sunny", cls: "wake" },
@@ -76,7 +86,12 @@
       this._pending = {};       // thermostat set points being nudged
       this._sig = "";
       this._look = null;
-      try { this._look = JSON.parse(localStorage.getItem("hb-wall-look") || "null"); } catch (e) {}
+      // Inside Home Board (the wall panel, Home Board's Home Assistant page) the colours come from Home Board.
+      // On its own (the Home Assistant app) it's always the Classic look, Light / Dark / Auto from Settings (per device).
+      this._inHB = window.top !== window;
+      if (this._inHB) { try { this._look = JSON.parse(localStorage.getItem("hb-wall-look") || "null"); } catch (e) {} }
+      this._mode = "auto";
+      try { this._mode = localStorage.getItem("hb-wall-mode") || "auto"; } catch (e) {}
       this._onMsg = this._onMsg.bind(this);
     }
 
@@ -102,6 +117,7 @@
         this._ro.observe(this);
       }
       requestAnimationFrame(() => this._paintLook());   // the theme's colours are only readable once on the page
+      if (!this._mq && window.matchMedia) { this._mq = matchMedia("(prefers-color-scheme: dark)"); this._mq.addEventListener("change", () => { if (this._mode === "auto") { this._paintLook(); this._sig = ""; this._render(); } }); }
       this._askLook();   // Home Board answers with its colours right away
       this._warmCameras();
       if (!this._onVis) { this._onVis = () => { if (document.visibilityState === "visible") this._warmCameras(); }; document.addEventListener("visibilitychange", this._onVis); }
@@ -120,7 +136,7 @@
       var m = /[?&]page=([a-z]+)(?:\/(\d+))?/.exec(location.search); if (!m) return;
       var key = m[0] + location.pathname; if (key === this._urlRoute && Date.now() - (this._urlAt || 0) < 3000) return;
       this._urlRoute = key; this._urlAt = Date.now();
-      if (["home", "lights", "thermostat", "garage", "noise", "music", "cams"].indexOf(m[1]) < 0 && !m[2]) return;
+      if (["home", "lights", "thermostat", "garage", "noise", "music", "cams", "settings"].indexOf(m[1]) < 0 && !m[2]) return;
       this._route = m[2] ? [m[1], +m[2]] : [m[1]]; this._sheet = null; this._touched = Date.now(); this._sig = "";
       if (this._hass && this._config) this._render();
     }
@@ -133,7 +149,7 @@
         var p = e.data.route.split("/"); this._route = p.length > 1 ? [p[0], +p[1]] : [p[0]]; this._sheet = null;
         this._touched = Date.now(); this._sig = ""; this._render(); return;
       }
-      if (e.data.hb !== "look") return;
+      if (e.data.hb !== "look" || !this._inHB) return;
       var look = e.data.look;
       this._matchHaTheme(look);
       if (JSON.stringify(look) === JSON.stringify(this._look)) return;
@@ -153,6 +169,15 @@
       var cur = h.selectedTheme || {};
       if (cur.theme === name && cur.dark === !!look.dark) return;
       this.dispatchEvent(new CustomEvent("settheme", { detail: { theme: name, dark: !!look.dark }, bubbles: true, composed: true }));
+    }
+    _darkOn() { return this._mode === "dark" || (this._mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); }
+    _matchHaClassic() {   // Home Assistant's own pages in this app: the Classic Home Board theme, same light/dark choice
+      var h = this._hass; if (!h || !h.themes) return;
+      var name = Object.keys(h.themes.themes || {}).find((n) => n.toLowerCase() === "home board"); if (!name) return;
+      var cur = h.selectedTheme || {}, detail = { theme: name };
+      if (this._mode !== "auto") detail.dark = this._mode === "dark";
+      if (cur.theme === name && cur.dark === detail.dark) return;
+      this.dispatchEvent(new CustomEvent("settheme", { detail: detail, bubbles: true, composed: true }));
     }
     _askLook() { if (window.parent !== window) { try { window.parent.postMessage({ hb: "wantlook" }, "*"); } catch (e) {} } }
 
@@ -224,7 +249,8 @@
       Object.keys(this._live || {}).forEach((id) => { var cs = this._live[id].firstChild; if (cs) { cs.hass = hass; if (hass.states[id] && cs.stateObj !== hass.states[id] && cs.stateObj && cs.stateObj.attributes.access_token !== hass.states[id].attributes.access_token) cs.stateObj = hass.states[id]; } });
       if (this._config && this._config.music) this._tellNowPlaying();
       if (this._config) this._tellAlerts();
-      if (!this._themed && this._look) { this._themed = true; this._matchHaTheme(this._look); }
+      if (!this._themed && this._inHB && this._look) { this._themed = true; this._matchHaTheme(this._look); }
+      else if (!this._themed && !this._inHB && hass.themes) { this._themed = true; this._matchHaClassic(); }
       if (themeChanged) requestAnimationFrame(() => this._paintLook());
       if (!this.shadowRoot.firstChild) this._render();
       else this._maybeRender();
@@ -316,6 +342,7 @@
       (c.appliances || []).forEach(function (x) { ids.push(x.entity); if (x.started) ids.push(x.started); });
       this._rooms().forEach((r) => { this._pairBulbs(r).forEach(function (x) { ids.push(x.entity); }); });
       (c.door_sensors || []).forEach(function (x) { ids.push(x.entity); if (x.tamper) ids.push(x.tamper); });
+      if (c.settings) { var st = this._set(); ["alarm", "outside"].forEach(function (k) { Object.keys(st[k]).forEach(function (j) { ids.push(st[k][j]); }); }); }
       if (c.armed) ids.push(c.armed);
       if (c.room_modes) ids.push(c.room_modes.entity);
       (c.kitchen || []).forEach(function (k) { (k.parts || []).forEach(function (x) { ids.push(x.entity); }); ["setpoint", "temperature", "job"].forEach(function (f) { if (k[f]) ids.push(k[f]); }); });
@@ -484,7 +511,7 @@
 
     _paintLook() {
       var dark = this._hass && this._hass.themes ? !!this._hass.themes.darkMode : matchMedia("(prefers-color-scheme: dark)").matches;
-      var L = this._look || this._haLook() || CLASSIC[dark ? "dark" : "light"];
+      var L = this._inHB ? (this._look || this._haLook() || CLASSIC[dark ? "dark" : "light"]) : CLASSIC[this._darkOn() ? "dark" : "light"];
       var st = this.style;
       st.setProperty("--bg", L.bg); st.setProperty("--ink", L.ink); st.setProperty("--muted", L.muted);
       st.setProperty("--chip", L.chip); st.setProperty("--card", L.sheet); st.setProperty("--field", L.field || L.chip);
@@ -520,6 +547,7 @@
       }
       else if (r[0] === "noise") body = this._noisePage();
       else if (r[0] === "cams") body = this._camsPage();
+      else if (r[0] === "settings") body = this._settingsPage();
       else if (r[0] === "music") body = this._musicPage();
       else if (r[0] === "hatchlight") body = this._hatchLightPage(+r[1]);
       else if (r[0] === "sounds") body = this._soundsPage(+r[1]);
@@ -670,7 +698,8 @@
       var breach = armed && (c.door_sensors || []).some((d) => this._on(d.entity));   // armed with a door open: the button goes red too
       var shield = arm ? '<button class="shield' + (armed ? " on" : "") + (breach ? " breach" : "") + '" data-armtoggle="' + esc(c.armed) + '" aria-label="' + (armed ? "Armed. Tap to disarm" : "Disarmed. Tap to arm") + '"><span class="c">' +
         icon(armed ? "mdi:shield-check" : "mdi:shield-outline", 30) + "</span>" + (armed ? "Armed" : "Disarmed") + "</button>" : "";
-      return '<div class="page home">' + this._head(c.title || "Home", null, shield) + '<div class="grid2 fill' + (tiles.length % 2 ? " odd" : "") + '">' + tiles.join("") + "</div>" +
+      var gear = c.settings ? '<button class="gear" data-go="settings" aria-label="Settings">' + icon("mdi:cog", 38) + "</button>" : "";
+      return '<div class="page home">' + this._head(c.title || "Home", null, shield + gear) + '<div class="grid2 fill' + (tiles.length % 2 ? " odd" : "") + '">' + tiles.join("") + "</div>" +
         this._statusGrid() + "</div>";
     }
     _splitTile(parts) {   // one home tile with two halves, each opening its own page
@@ -835,9 +864,10 @@
         '<div class="scroll"><div class="lgrid">' + cards.join("") + "</div></div></div>";
     }
     _levels(ids, on, bri, list) {   // 25% / 100% buttons (or the room's own), always in warm white
-      var key = esc(ids.join(",")), lv0 = (list || [25, 100])[0], mid = (lv0 + 100) / 2;
-      return '<div class="levels">' + (list || [25, 100]).map(function (lv) {
-        var cur = on && (lv === lv0 ? bri < mid : bri >= mid);
+      var key = esc(ids.join(",")), L = list || [25, 100];
+      var near = L.reduce(function (a, b) { return Math.abs(b - bri) < Math.abs(a - bri) ? b : a; }, L[0]);
+      return '<div class="levels' + (L.length === 3 ? " t3" : "") + '">' + L.map(function (lv) {
+        var cur = on && lv === near;
         return '<button class="lvl' + (cur ? " on" : "") + '" data-level="' + lv + '" data-ids="' + key + '">' + lv + "%</button>";
       }).join("") + "</div>";
     }
@@ -1088,6 +1118,68 @@
       });
       return '<div class="page cams">' + this._head("Cameras", "home") + '<div class="scroll"><div class="stack">' + out.join("") + "</div></div></div>";
     }
+    /* Settings: Bed alarm, Outside lights schedule, Appearance */
+    _set() {
+      var o = this._config.settings || {}, out = {};
+      ["alarm", "outside"].forEach(function (k) { out[k] = Object.assign({}, SETTINGS[k], typeof o === "object" ? o[k] || {} : {}); });
+      return out;
+    }
+    _seg(kind, id, cur, opts) {   // a row of pills; opts: [[value, label]]
+      return '<div class="seg2">' + opts.map(function (o) {
+        return '<button class="' + (String(cur) === String(o[0]) ? "on" : "") + '" data-' + kind + '="' + esc(id) + '" data-v="' + esc(o[0]) + '">' + esc(o[1]) + "</button>";
+      }).join("") + "</div>";
+    }
+    _tgl(id) { var on = this._on(id); return '<button class="tgl' + (on ? " on" : "") + '" data-setbool="' + esc(id) + '" aria-label="' + (on ? "On" : "Off") + '"><span></span></button>'; }
+    _timeIn(id) { var s = this._s(id), v = s ? String(s.state).slice(0, 5) : ""; return '<input class="tin" type="time" data-settime="' + esc(id) + '" value="' + esc(v) + '">'; }
+    _nextAlarm(a) {
+      var t = this._s(a.time), d = this._s(a.days); if (!t || !d || !this._on(a.enabled)) return "";
+      var days = String(d.state).split(","), hm = String(t.state).split(":"), now = new Date();
+      for (var i = 0; i < 8; i++) {
+        var x = new Date(now); x.setDate(now.getDate() + i); x.setHours(+hm[0], +hm[1], 0, 0);
+        if (x > now && days.indexOf(DAYS[x.getDay()][0]) >= 0) {
+          var w = i === 0 ? "Today" : i === 1 ? "Tomorrow" : x.toLocaleDateString(undefined, { weekday: "long" });
+          return w + " " + x.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+        }
+      }
+      return "";
+    }
+    _settingsPage() {
+      var st = this._set(), a = st.alarm, o = st.outside, out = [], num = (id) => { var s = this._s(id); return s ? Math.round(+s.state) : ""; };
+      if (this._s(a.enabled)) {
+        var ringing = this._on(a.ringing), snz = this._s(a.snooze_timer), snoozing = snz && snz.state === "active";
+        var days = String((this._s(a.days) || {}).state || "").split(","), next = this._nextAlarm(a);
+        var h = '<div class="card set"><div class="sethead"><span class="ic" style="background:' + (this._on(a.enabled) ? C.violet : "var(--chip)") + ";color:" + (this._on(a.enabled) ? "#fff" : C.violet) + '">' + icon("mdi:alarm", 34) + "</span><b>Bed alarm</b>" + this._tgl(a.enabled) + "</div>";
+        if (ringing || snoozing) h += '<div class="ringbar"><b>' + (ringing ? "Shaking now" : "Snoozing") + "</b>" +
+          (ringing ? '<button class="pill" data-runscript="' + esc(a.snooze_now) + '">Snooze</button>' : "") + '<button class="pill stop" data-runscript="' + esc(a.stop) + '">Stop</button></div>';
+        h += '<div class="setrow"><span class="k">Wake time</span>' + this._timeIn(a.time) + "</div>" +
+          '<div class="setrow"><span class="k">Days</span><div class="days">' + DAYS.map(function (d) {
+            return '<button class="' + (days.indexOf(d[0]) >= 0 ? "on" : "") + '" data-day="' + d[0] + '" aria-label="' + d[0] + '">' + d[1] + "</button>";
+          }).join("") + "</div></div>" +
+          '<div class="setrow"><span class="k">Pattern</span>' + this._seg("setsel", a.pattern, (this._s(a.pattern) || {}).state, [["Steady", "Steady"], ["Pulse", "Pulse"]]) + "</div>" +
+          '<div class="setrow"><span class="k">Stop after</span>' + this._seg("setnum", a.stop_after, num(a.stop_after), [[5, "5"], [10, "10"], [15, "15 min"]]) + "</div>" +
+          '<div class="setrow"><span class="k">Snooze</span>' + this._seg("setnum", a.snooze, num(a.snooze), [[0, "Off"], [5, "5"], [9, "9 min"]]) + "</div>" +
+          '<div class="setrow"><span class="k">' + (next ? "Next: " + esc(next) : "Not set") + '</span><button class="pill" data-runscript="' + esc(a.test) + '">Test shake</button></div></div>';
+        out.push(h);
+      }
+      if (this._s(o.enabled)) {
+        var mode = (this._s(o.on_mode) || {}).state, col = (this._s(o.colour) || {}).state;
+        var h2 = '<div class="card set"><div class="sethead"><span class="ic" style="background:' + (this._on(o.enabled) ? C.amber : "var(--chip)") + ";color:" + (this._on(o.enabled) ? "#fff" : C.amber) + '">' + icon("mdi:post-lamp", 34) + "</span><b>Outside lights</b>" + this._tgl(o.enabled) + "</div>" +
+          '<div class="setrow"><span class="k">On</span><div class="rowr">' + this._seg("setsel", o.on_mode, mode, [["Sunset", "Sunset"], ["Set time", "Set time"]]) + (mode === "Set time" ? this._timeIn(o.on_time) : "") + "</div></div>" +
+          (mode === "Sunset" ? '<div class="note">30 minutes before sunset</div>' : "") +
+          '<div class="setrow"><span class="k">Off</span>' + this._timeIn(o.off_time) + "</div>" +
+          (this._s(o.morning) ? '<div class="setrow"><span class="k">Mornings too</span>' + this._tgl(o.morning) + "</div>" + '<div class="note">2 hours before sunrise, off at sunrise</div>' : "") +
+          '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.brightness, num(o.brightness), [[1, "1%"], [50, "50%"], [100, "100%"]]) + "</div>" +
+          '<div class="setrow col"><span class="k">Colour: ' + esc(col || "") + '</span><div class="swatches">' + OUT_COLOURS.map(function (x) {
+            return '<button class="sw' + (x.name === col ? " picked" : "") + '" data-setsel="' + esc(o.colour) + '" data-v="' + esc(x.name) + '" aria-label="' + esc(x.name) + '" style="--c1:' + x.c[0] + ";--c2:" + x.c[1] + '"></button>';
+          }).join("") + "</div></div></div>";
+        out.push(h2);
+      }
+      out.push('<div class="card set"><div class="sethead"><span class="ic" style="background:var(--chip);color:' + C.teal + '">' + icon("mdi:theme-light-dark", 34) + "</span><b>Appearance</b></div>" +
+        (this._inHB ? '<div class="note">Follows Home Board’s own Light / Dark setting here.</div>'
+          : '<div class="setrow"><span class="k">Mode</span>' + this._seg("look", "x", this._mode, [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]]) + "</div>" +
+            '<div class="note">Just on this device.</div>') + "</div>");
+      return '<div class="page settings">' + this._head("Settings", "home") + '<div class="scroll"><div class="stack">' + out.join("") + "</div></div></div>";
+    }
     _modeShown(id) {   // a mode just tapped shows straight away, until Home Assistant catches up
       var o = this._modeOpt; if (o && o.id === id && Date.now() < o.until) return o.v;
       var st = this._s(id); return st ? st.state : "";
@@ -1129,6 +1221,10 @@
       this._wired = true;
       var root = this.shadowRoot;
       root.addEventListener("click", (e) => this._click(e));
+      root.addEventListener("change", (e) => {
+        var t = e.target; if (!t.dataset || !t.dataset.settime || !t.value) return;
+        this._call("input_datetime", "set_datetime", { entity_id: t.dataset.settime, time: t.value + ":00" });
+      });
       root.addEventListener("pointerdown", (e) => {
         this._touched = Date.now(); this._warmCameras();
         var wh = e.target.closest && e.target.closest(".wheel");
@@ -1255,6 +1351,20 @@
         this._modeOpt = { id: rm.entity, v: ds.mode, until: Date.now() + 8000 };
         this._call("script", "turn_on", { entity_id: rm.script, variables: { mode: ds.mode } });
         this._sig = ""; this._render(); return;
+      }
+      if (ds.setbool) { this._call("input_boolean", "toggle", { entity_id: ds.setbool }); return; }
+      if (ds.setsel) { this._call("input_select", "select_option", { entity_id: ds.setsel, option: ds.v }); return; }
+      if (ds.setnum) { this._call("input_number", "set_value", { entity_id: ds.setnum, value: +ds.v }); return; }
+      if (ds.runscript) { this._haptic("medium"); this._call("script", "turn_on", { entity_id: ds.runscript }); b.classList.add("ran"); setTimeout(() => b.classList.remove("ran"), 1200); return; }
+      if (ds.day) {
+        var dId = this._set().alarm.days, cur = String((this._s(dId) || {}).state || "").split(",").filter(function (x) { return x && x !== "unknown"; });
+        var i = cur.indexOf(ds.day); if (i >= 0) cur.splice(i, 1); else cur.push(ds.day);
+        cur = DAYS.map(function (d) { return d[0]; }).filter(function (d) { return cur.indexOf(d) >= 0; });
+        this._call("input_text", "set_value", { entity_id: dId, value: cur.join(",") }); return;
+      }
+      if (ds.look) {
+        this._mode = ds.v; try { localStorage.setItem("hb-wall-mode", ds.v); } catch (x) {}
+        this._paintLook(); this._matchHaClassic(); this._sig = ""; this._render(); return;
       }
       if (ds.armtoggle) { this._call("input_boolean", "toggle", { entity_id: ds.armtoggle }); return; }
       if (ds.applianceclear) { this._call("input_select", "select_option", { entity_id: ds.applianceclear, option: "Idle" }); return; }
@@ -1643,6 +1753,42 @@ ha-icon { display: flex; }
 .doors .card.door { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; }
 .roomcam .camname { position: absolute; top: 14px; left: 14px; z-index: 1; padding: 6px 14px; border-radius: 999px; background: rgba(20, 20, 24, .5); color: #fff; font-size: 18px; font-weight: 800; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .pill2.cams .c { background: ${C.violet}; color: #fff; }
+.head .gear { flex: none; width: 72px; height: 72px; border-radius: 36px; background: var(--card); color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.head h1 + .gear { margin-left: auto; }
+.card.set { gap: 6px; }
+.sethead { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.sethead .ic { width: 56px; height: 56px; border-radius: 28px; display: flex; align-items: center; justify-content: center; flex: none; }
+.sethead b { flex: 1; font-size: 28px; font-weight: 800; }
+.setrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; border-top: 2px solid var(--bg); padding-top: 6px; }
+.setrow.col { flex-direction: column; align-items: stretch; padding: 12px 0 4px; }
+.setrow .k { font-size: 22px; font-weight: 800; color: var(--muted); }
+.setrow .rowr { display: flex; gap: 10px; align-items: center; }
+.note { font-size: 17px; font-weight: 700; color: var(--muted); margin: -4px 0 6px; }
+.seg2 { display: flex; background: var(--chip); border-radius: 999px; padding: 4px; gap: 4px; flex: none; }
+.seg2 button { font-size: 20px; font-weight: 800; color: var(--muted); padding: 10px 18px; border-radius: 999px; text-align: center; }
+.seg2 button.on { background: var(--accent); color: var(--on-accent); }
+.days { display: flex; gap: 6px; }
+.days button { width: 46px; height: 46px; border-radius: 23px; background: var(--chip); color: var(--muted); font-size: 19px; font-weight: 800; text-align: center; }
+.days button.on { background: var(--accent); color: var(--on-accent); }
+.tgl { width: 76px; height: 44px; border-radius: 22px; background: var(--chip); position: relative; flex: none; transition: background .15s; }
+.tgl span { position: absolute; left: 4px; top: 4px; width: 36px; height: 36px; border-radius: 18px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); transition: left .15s; }
+.tgl.on { background: ${C.green}; }
+.tgl.on span { left: 36px; }
+.tin { font: inherit; font-size: 24px; font-weight: 800; color: var(--ink); background: var(--chip); border: 0; border-radius: 16px; padding: 8px 14px; color-scheme: light dark; }
+.sw.picked { outline: 4px solid var(--ink); outline-offset: 3px; }
+.ringbar { display: flex; align-items: center; gap: 10px; background: ${C.violet}; color: #fff; border-radius: 20px; padding: 10px 10px 10px 18px; font-size: 22px; margin-bottom: 6px; }
+.ringbar b { flex: 1; }
+.ringbar .pill { background: rgba(255,255,255,.22); color: #fff; }
+.ringbar .pill.stop { background: #fff; color: ${C.violet}; }
+.pill.ran { opacity: .6; }
+.card.set .pill { background: var(--chip); padding: 14px 24px; font-size: 21px; }
+.ringbar .pill { background: rgba(255,255,255,.22); color: #fff; }
+.ringbar .pill.stop { background: #fff; color: ${C.violet}; }
+:host([narrow]) .setrow .k { font-size: 18px; }
+:host([narrow]) .seg2 button { font-size: 17px; padding: 8px 12px; }
+:host([narrow]) .days button { width: 36px; height: 36px; font-size: 16px; }
+:host([narrow]) .days { gap: 4px; }
+:host([narrow]) .head .gear { width: 56px; height: 56px; }
 .camtools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .modecard { padding: 14px 16px 16px; gap: 10px; }
 .modecard .mlabel { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }

@@ -329,6 +329,7 @@
         }
       ],
       "levels": [
+        1,
         50,
         100
       ],
@@ -696,5 +697,6 @@
       "name": "Garage",
       "entity": "binary_sensor.garageentry"
     }
-  ]
+  ],
+  "settings": true
 }
