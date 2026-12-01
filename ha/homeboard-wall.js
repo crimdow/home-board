@@ -6,15 +6,10 @@
    Lives at /config/www/homeboard-wall.js and is loaded as the dashboard resource /local/homeboard-wall.js?v=N. */
 (function () {
   "use strict";
-  var VERSION = "1.46.0";
+  var VERSION = "1.47.0";
   var CLASSIC = {
     light: { bg: "#e4e5e8", ink: "#2b2e33", muted: "#7a7f88", chip: "#d5d7db", sheet: "#eeeff1", field: "#d9dbdf", hair: "#d0d2d6", accent: "#4f7bd4", onAccent: "#ffffff" },
     dark: { bg: "#1d1e22", ink: "#e4e4e2", muted: "#8b9098", chip: "#2a2b30", sheet: "#25262b", field: "#26272c", hair: "#2c2d32", accent: "#5f86d6", onAccent: "#ffffff" }
-  };
-  // Glass (the Home Assistant app only, picked per phone in Settings → Appearance): see-through cards over a soft colour wash
-  var GLASS = {
-    light: { bg: "#dfe5f1", ink: "#1f2430", muted: "#5d6576", chip: "rgba(255,255,255,.55)", sheet: "rgba(255,255,255,.42)", field: "rgba(255,255,255,.55)", accent: "#3d6fd8", onAccent: "#ffffff", dim: "rgba(255,255,255,.7)" },
-    dark: { bg: "#131a2a", ink: "#eef1f6", muted: "#9ea7b8", chip: "rgba(255,255,255,.13)", sheet: "rgba(255,255,255,.08)", field: "rgba(255,255,255,.13)", accent: "#6b93e6", onAccent: "#ffffff", dim: "rgba(255,255,255,.2)" }
   };
   var C = { amber: "#c98a3e", red: "#d45b6c", blue: "#4f7bd4", green: "#3f9a66", violet: "#8a6bb8", teal: "#36ad9c" };
   // the same colours as the Outside tiles, as round buttons
@@ -96,7 +91,7 @@
       this._inHB = window.top !== window;
       if (this._inHB) { try { this._look = JSON.parse(localStorage.getItem("hb-wall-look") || "null"); } catch (e) {} }
       this._mode = "auto"; this._style = "classic";
-      try { this._mode = localStorage.getItem("hb-wall-mode") || "auto"; this._style = localStorage.getItem("hb-wall-style") || "classic"; } catch (e) {}
+      try { this._mode = localStorage.getItem("hb-wall-mode") || "auto"; this._style = localStorage.getItem("hb-wall-style") === "theme" ? "theme" : "classic"; } catch (e) {}
       this._onMsg = this._onMsg.bind(this);
     }
 
@@ -122,7 +117,7 @@
         this._ro.observe(this);
       }
       requestAnimationFrame(() => this._paintLook());   // the theme's colours are only readable once on the page
-      if (!this._mq && window.matchMedia) { this._mq = matchMedia("(prefers-color-scheme: dark)"); this._mq.addEventListener("change", () => { if (this._mode === "auto") { this._paintLook(); this._sig = ""; this._render(); } }); }
+      if (!this._mq && window.matchMedia) { this._mq = matchMedia("(prefers-color-scheme: dark)"); this._mq.addEventListener("change", () => { if (this._mode === "auto") setTimeout(() => { this._paintLook(); this._sig = ""; this._render(); }, 200); }); }
       this._askLook();   // Home Board answers with its colours right away
       this._warmCameras();
       if (!this._onVis) { this._onVis = () => { if (document.visibilityState === "visible") this._warmCameras(); }; document.addEventListener("visibilitychange", this._onVis); }
@@ -255,7 +250,7 @@
       if (this._config && this._config.music) this._tellNowPlaying();
       if (this._config) this._tellAlerts();
       if (!this._themed && this._inHB && this._look) { this._themed = true; this._matchHaTheme(this._look); }
-      else if (!this._themed && !this._inHB && hass.themes) { this._themed = true; this._matchHaClassic(); }
+      else if (!this._themed && !this._inHB && hass.themes) { this._themed = true; if (this._style !== "theme") this._matchHaClassic(); }
       if (themeChanged) requestAnimationFrame(() => this._paintLook());
       if (!this.shadowRoot.firstChild) this._render();
       else this._maybeRender();
@@ -516,9 +511,9 @@
 
     _paintLook() {
       var dark = this._hass && this._hass.themes ? !!this._hass.themes.darkMode : matchMedia("(prefers-color-scheme: dark)").matches;
-      var glass = !this._inHB && this._style === "glass";
-      var L = this._inHB ? (this._look || this._haLook() || CLASSIC[dark ? "dark" : "light"]) : (glass ? GLASS : CLASSIC)[this._darkOn() ? "dark" : "light"];
-      this.toggleAttribute("glass", glass); this.toggleAttribute("gdark", glass && this._darkOn());
+      var ha = !this._inHB && this._style === "theme";   // "Follow my HA theme": whatever theme this phone picked in Home Assistant
+      var L = this._inHB ? (this._look || this._haLook() || CLASSIC[dark ? "dark" : "light"]) : ha ? (this._haLook() || CLASSIC[dark ? "dark" : "light"]) : CLASSIC[this._darkOn() ? "dark" : "light"];
+      this.toggleAttribute("hatheme", ha);
       var st = this.style;
       st.setProperty("--bg", L.bg); st.setProperty("--ink", L.ink); st.setProperty("--muted", L.muted);
       st.setProperty("--chip", L.chip); st.setProperty("--card", L.sheet); st.setProperty("--field", L.field || L.chip);
@@ -530,12 +525,24 @@
     // Colours from the Home Assistant theme (the Home Board themes in ha/homeboard-theme.yaml), used when
     // Home Board itself isn't showing this page.
     _haLook() {
-      var cs = getComputedStyle(this), v = function (k) { return cs.getPropertyValue(k).trim(); };
-      var bg = v("--primary-background-color"); if (!/^#[0-9a-f]{6}$/i.test(bg)) return null;
-      var hex = function (x, d) { return /^#[0-9a-f]{6}$/i.test(x) ? x : d; };
-      return { bg: bg, ink: hex(v("--primary-text-color"), "#2b2e33"), muted: hex(v("--secondary-text-color"), "#7a7f88"),
-        chip: hex(v("--secondary-background-color"), "#d5d7db"), sheet: hex(v("--card-background-color"), "#eeeff1"),
-        field: hex(v("--input-fill-color"), "#d9dbdf"), accent: hex(v("--primary-color"), "#4f7bd4"), onAccent: hex(v("--text-primary-color"), "#ffffff") };
+      // any CSS colour a theme uses (hex, rgb(), hsl(), named; var() is already resolved in the computed value), via a canvas
+      var cs = getComputedStyle(this), cx = this._cx || (this._cx = document.createElement("canvas").getContext("2d"));
+      var read = function (k) {
+        var v = cs.getPropertyValue(k).trim(); if (!v) return null;
+        cx.fillStyle = "#010203"; cx.fillStyle = v; var f = cx.fillStyle;
+        if (f === "#010203" && v.toLowerCase() !== "#010203") return null;
+        if (f[0] === "#") return { rgb: [1, 3, 5].map(function (i) { return parseInt(f.substr(i, 2), 16); }), a: 1 };
+        var m = /rgba?\(([^)]+)\)/.exec(f); if (!m) return null;
+        var n = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { rgb: n.slice(0, 3), a: n.length > 3 ? n[3] : 1 };
+      };
+      var bgc = read("--primary-background-color"); if (!bgc || bgc.a < 0.5) return null;
+      var bg = rgbHex(bgc.rgb);
+      var hex = function (k, d) { var c = read(k); if (!c || c.a === 0) return d; return c.a >= 1 ? rgbHex(c.rgb) : rgbHex(c.rgb.map(function (x, i) { return x * c.a + bgc.rgb[i] * (1 - c.a); })); };
+      var raw = function (k, d) { var c = read(k); return !c || c.a === 0 ? d : c.a >= 1 ? rgbHex(c.rgb) : "rgba(" + c.rgb.join(",") + "," + c.a + ")"; };
+      var ink = hex("--primary-text-color", "#2b2e33");
+      return { bg: bg, ink: ink, muted: hex("--secondary-text-color", "#7a7f88"),
+        chip: hex("--secondary-background-color", mix(bg, ink, 0.08)), sheet: raw("--ha-card-background", raw("--card-background-color", mix(bg, "#ffffff", 0.3))),
+        field: hex("--input-fill-color", mix(bg, ink, 0.06)), accent: hex("--primary-color", "#4f7bd4"), onAccent: hex("--text-primary-color", "#ffffff") };
     }
 
     /* ---------- drawing ---------- */
@@ -1203,12 +1210,23 @@
               return '<button class="sw' + (x.name === col ? " picked" : "") + '" data-setsel="' + esc(o.colour) + '" data-v="' + esc(x.name) + '" aria-label="' + esc(x.name) + '" style="--c1:' + x.c[0] + ";--c2:" + x.c[1] + '"></button>';
             }).join("") + "</div></div></div>" });
       }
+      var themes = this._hass.themes || {}, curT = (this._hass.selectedTheme || {}).theme || themes.default_theme || "default";
+      var tname = (n) => n === "default" ? "Home Assistant" : n;
       out.push({ name: "Appearance", icon: "mdi:theme-light-dark", color: C.teal,
-        summary: this._inHB ? "Follows Home Board" : (this._style === "glass" ? "Glass, " : "Classic, ") + ({ light: "Light", dark: "Dark", auto: "Auto" }[this._mode] || "Auto"),
-        body: () => '<div class="card set">' + (this._inHB ? '<div class="note first">Follows Home Board’s own Light / Dark setting here.</div>'
-          : '<div class="setrow first"><span class="k">Style</span>' + this._seg("style", "x", this._style, [["classic", "Classic"], ["glass", "Glass"]]) + "</div>" +
-            '<div class="setrow"><span class="k">Mode</span>' + this._seg("look", "x", this._mode, [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]]) + "</div>") + "</div>" +
-          (this._inHB ? "" : '<div class="note out">Just on this phone. Classic is the original look; the wall panel always stays Classic.</div>') });
+        summary: this._inHB ? "Follows Home Board" : (this._style === "theme" ? tname(curT) : "Classic") + ", " + ({ light: "Light", dark: "Dark", auto: "Auto" }[this._mode] || "Auto"),
+        body: () => {
+          if (this._inHB) return '<div class="card set"><div class="note first">Follows Home Board’s own Light / Dark setting here.</div></div>';
+          var h = '<div class="card set"><div class="setrow first"><span class="k">Style</span>' + this._seg("style", "x", this._style, [["classic", "Classic"], ["theme", "My HA theme"]]) + "</div>" +
+            '<div class="setrow"><span class="k">Mode</span>' + this._seg("look", "x", this._mode, [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]]) + "</div></div>";
+          if (this._style === "theme") {
+            var names = ["default"].concat(Object.keys(themes.themes || {}).sort(function (x, y) { return x.toLowerCase() < y.toLowerCase() ? -1 : 1; }));
+            h += '<div class="note out">Theme</div><div class="card set list">' + names.map(function (n) {
+              return '<button class="setlink" data-hatheme="' + esc(n) + '"><b>' + esc(tname(n)) + "</b>" + (n === curT ? icon("mdi:check", 28) : "") + "</button>";
+            }).join("") + "</div>";
+          }
+          return h + '<div class="note out">' + (this._style === "theme" ? "Picking a theme here also changes the rest of the Home Assistant app on this phone. Add more themes in Settings \u2192 Marketplace."
+            : "Classic is the original Home Board look. Just on this phone; the wall panel always stays the same.") + "</div>";
+        } });
       return out;
     }
     _modeShown(id) {   // a mode just tapped shows straight away, until Home Assistant catches up
@@ -1395,11 +1413,20 @@
       }
       if (ds.style) {
         this._style = ds.v; try { localStorage.setItem("hb-wall-style", ds.v); } catch (x) {}
+        if (ds.v === "classic") this._matchHaClassic();
         this._paintLook(); this._sig = ""; this._render(); return;
+      }
+      if (ds.hatheme) {   // pick a Home Assistant theme for this phone, from the card
+        var det = { theme: ds.hatheme }; if (this._mode !== "auto") det.dark = this._mode === "dark";
+        this.dispatchEvent(new CustomEvent("settheme", { detail: det, bubbles: true, composed: true }));
+        this._sig = ""; setTimeout(() => { this._paintLook(); this._render(); }, 300); return;
       }
       if (ds.look) {
         this._mode = ds.v; try { localStorage.setItem("hb-wall-mode", ds.v); } catch (x) {}
-        this._paintLook(); this._matchHaClassic(); this._sig = ""; this._render(); return;
+        if (this._style === "theme") { var cur = (this._hass.selectedTheme || {}).theme || "default", d2 = { theme: cur }; if (ds.v !== "auto") d2.dark = ds.v === "dark";
+          this.dispatchEvent(new CustomEvent("settheme", { detail: d2, bubbles: true, composed: true })); setTimeout(() => { this._paintLook(); this._sig = ""; this._render(); }, 300); }
+        else this._matchHaClassic();
+        this._paintLook(); this._sig = ""; this._render(); return;
       }
       if (ds.armtoggle) { this._call("input_boolean", "toggle", { entity_id: ds.armtoggle }); return; }
       if (ds.applianceclear) { this._call("input_select", "select_option", { entity_id: ds.applianceclear, option: "Idle" }); return; }
@@ -1830,6 +1857,7 @@ ha-icon { display: flex; }
 .setlink b { flex: 1; font-weight: 700; }
 .setlink i { font-style: normal; font-size: 19px; font-weight: 600; color: var(--muted); }
 .setlink > ha-icon:last-child { color: var(--muted); opacity: .6; }
+.setlink[data-hatheme] > ha-icon:last-child { color: var(--accent); opacity: 1; }
 .card.set.list { padding: 8px 20px; gap: 0; }
 .setrow.first, .note.first { border-top: 0; }
 .note.out { margin: -8px 8px 0; }
@@ -1862,17 +1890,7 @@ ha-icon { display: flex; }
 :host([narrow]) .ringbar { font-size: 16px; border-radius: 14px; }
 :host([narrow]) .ringbar .pill, :host([narrow]) .card.set .pill { font-size: 15px; padding: 9px 16px; }
 :host([narrow]) .page.settings.sub .head .gear { width: 44px; height: 44px; }
-/* Glass style (Home Assistant app only) */
-:host([glass]:not([full])) .head { background: color-mix(in srgb, var(--bg) 45%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
-:host([glass]) { background: radial-gradient(60% 40% at 15% 8%, rgba(110,150,255,.55), transparent 70%), radial-gradient(55% 40% at 90% 35%, rgba(190,130,255,.45), transparent 70%), radial-gradient(60% 45% at 25% 92%, rgba(80,205,190,.45), transparent 70%), var(--bg) !important; }
-:host([glass]) .card, :host([glass]) .big, :host([glass]) .room, :host([glass]) .pill, :host([glass]) .back, :host([glass]) .gear, :host([glass]) .head .shield,
-:host([glass]) .pills > *, :host([glass]) .chipbtn, :host([glass]) .seg2, :host([glass]) .modeseg, :host([glass]) .lvl, :host([glass]) .tin {
-  -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: inset 0 0 0 1px rgba(255,255,255,.5), 0 8px 24px -12px rgba(20,30,60,.25); }
-:host([glass]) .setrow, :host([glass]) .setlink { border-top-color: rgba(255,255,255,.45); }
-:host([gdark]) { background: radial-gradient(60% 40% at 15% 8%, rgba(70,100,210,.45), transparent 70%), radial-gradient(55% 40% at 90% 35%, rgba(130,70,200,.35), transparent 70%), radial-gradient(60% 45% at 25% 92%, rgba(30,140,130,.35), transparent 70%), var(--bg) !important; }
-:host([gdark]) .card, :host([gdark]) .big, :host([gdark]) .room, :host([gdark]) .pill, :host([gdark]) .back, :host([gdark]) .gear, :host([gdark]) .head .shield,
-:host([gdark]) .pills > *, :host([gdark]) .chipbtn, :host([gdark]) .seg2, :host([gdark]) .modeseg, :host([gdark]) .lvl, :host([gdark]) .tin { box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 8px 24px -12px rgba(0,0,0,.5); }
-:host([gdark]) .setrow, :host([gdark]) .setlink { border-top-color: rgba(255,255,255,.1); }
+:host([hatheme]) { background: var(--lovelace-background, var(--bg)) !important; background-size: cover !important; }
 .camtools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .modecard { padding: 14px 16px 16px; gap: 10px; }
 .modecard .mlabel { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
