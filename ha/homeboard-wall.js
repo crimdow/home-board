@@ -6,7 +6,7 @@
    Lives at /config/www/homeboard-wall.js and is loaded as the dashboard resource /local/homeboard-wall.js?v=N. */
 (function () {
   "use strict";
-  var VERSION = "1.47.1";
+  var VERSION = "1.48.0";
   var CLASSIC = {
     light: { bg: "#e4e5e8", ink: "#2b2e33", muted: "#7a7f88", chip: "#d5d7db", sheet: "#eeeff1", field: "#d9dbdf", hair: "#d0d2d6", accent: "#4f7bd4", onAccent: "#ffffff" },
     dark: { bg: "#1d1e22", ink: "#e4e4e2", muted: "#8b9098", chip: "#2a2b30", sheet: "#25262b", field: "#26272c", hair: "#2c2d32", accent: "#5f86d6", onAccent: "#ffffff" }
@@ -28,7 +28,10 @@
       stop_after: "input_number.bed_alarm_stop_after", snooze: "input_number.bed_alarm_snooze", pattern: "input_select.bed_alarm_pattern",
       snooze_timer: "timer.bed_alarm_snooze_timer", stop: "script.bed_alarm_stop", snooze_now: "script.bed_alarm_snooze", test: "script.bed_alarm_test" },
     outside: { enabled: "input_boolean.outside_schedule", morning: "input_boolean.outside_morning", on_mode: "input_select.outside_on_mode", on_time: "input_datetime.outside_on_time",
-      off_time: "input_datetime.outside_off_time", brightness: "input_number.outside_brightness", colour: "input_select.outside_colour" }
+      off_time: "input_datetime.outside_off_time", brightness: "input_number.outside_brightness", colour: "input_select.outside_colour",
+      // the morning run's own settings (Night / Morning switch on the Outside lights page)
+      m_on_mode: "input_select.outside_morning_on_mode", m_on_time: "input_datetime.outside_morning_on_time", m_off_mode: "input_select.outside_morning_off_mode",
+      m_off_time: "input_datetime.outside_morning_off_time", m_brightness: "input_number.outside_morning_brightness", m_colour: "input_select.outside_morning_colour" }
   };
   var OUT_COLOURS = [{ name: "Warm white", c: ["#ffe2b0", "#ffb35c"] }, { name: "Candlelight", c: ["#ffb347", "#ff5e00"] }].concat(SWATCHES.slice(1).map(function (x) { return { name: x.name, c: x.c }; }));
   var DAYS = [["sun", "S"], ["mon", "M"], ["tue", "T"], ["wed", "W"], ["thu", "T"], ["fri", "F"], ["sat", "S"]];
@@ -1197,18 +1200,35 @@
           } });
       }
       if (this._s(o.enabled)) {
-        var mode = (this._s(o.on_mode) || {}).state, col = (this._s(o.colour) || {}).state;
+        var mode = (this._s(o.on_mode) || {}).state, col = (this._s(o.colour) || {}).state, split = !!this._s(o.m_on_mode);
+        var swatches = (id, cur) => '<div class="setrow col"><span class="k">Colour: ' + esc(cur || "") + '</span><div class="swatches">' + OUT_COLOURS.map(function (x) {
+          return '<button class="sw' + (x.name === cur ? " picked" : "") + '" data-setsel="' + esc(id) + '" data-v="' + esc(x.name) + '" aria-label="' + esc(x.name) + '" style="--c1:' + x.c[0] + ";--c2:" + x.c[1] + '"></button>';
+        }).join("") + "</div></div>";
+        var nightBody = () => '<div class="card set">' +
+          '<div class="setrow first"><span class="k">On</span><div class="rowr">' + this._seg("setsel", o.on_mode, mode, [["Sunset", "Sunset"], ["Set time", "Set time"]]) + "</div></div>" +
+          (mode === "Set time" ? '<div class="setrow"><span class="k">On at</span>' + this._timeIn(o.on_time) + "</div>" : '<div class="note">30 minutes before sunset</div>') +
+          '<div class="setrow"><span class="k">Off</span>' + this._timeIn(o.off_time) + "</div>" +
+          (!split && this._s(o.morning) ? '<div class="setrow"><span class="k">Mornings too</span>' + this._tgl(o.morning) + "</div>" + '<div class="note">2 hours before sunrise, off at sunrise</div>' : "") +
+          '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.brightness, num(o.brightness), [[1, "Glow"], [50, "50%"], [100, "100%"]]) + "</div>" +
+          swatches(o.colour, col) + "</div>";
+        var morningBody = () => {
+          var on = this._on(o.morning), mOn = (this._s(o.m_on_mode) || {}).state, mOff = (this._s(o.m_off_mode) || {}).state;
+          return '<div class="card set">' +
+            '<div class="setrow first"><span class="k">Mornings</span>' + this._tgl(o.morning) + "</div>" +
+            (!on ? '<div class="note">Off: the lights stay off in the morning</div>' :
+              '<div class="setrow"><span class="k">On</span><div class="rowr">' + this._seg("setsel", o.m_on_mode, mOn, [["Before sunrise", "Before sunrise"], ["Set time", "Set time"]]) + "</div></div>" +
+              (mOn === "Set time" ? '<div class="setrow"><span class="k">On at</span>' + this._timeIn(o.m_on_time) + "</div>" + '<div class="note">Only while it\u2019s still dark</div>' : '<div class="note">2 hours before sunrise</div>') +
+              '<div class="setrow"><span class="k">Off</span><div class="rowr">' + this._seg("setsel", o.m_off_mode, mOff, [["Sunrise", "Sunrise"], ["Set time", "Set time"]]) + "</div></div>" +
+              (mOff === "Set time" ? '<div class="setrow"><span class="k">Off at</span>' + this._timeIn(o.m_off_time) + "</div>" : "") +
+              '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.m_brightness, num(o.m_brightness), [[1, "Glow"], [50, "50%"], [100, "100%"]]) + "</div>" +
+              swatches(o.m_colour, (this._s(o.m_colour) || {}).state)) + "</div>";
+        };
+        var nightSum = (mode === "Set time" ? tm(o.on_time) : "Sunset") + " \u2013 " + tm(o.off_time);
         out.push({ name: "Outside lights", icon: "mdi:post-lamp", color: C.amber, toggle: o.enabled,
-          summary: !this._on(o.enabled) ? "Off" : (mode === "Set time" ? tm(o.on_time) : "Sunset") + " \u2013 " + tm(o.off_time),
-          body: () => '<div class="card set">' +
-            '<div class="setrow first"><span class="k">On</span><div class="rowr">' + this._seg("setsel", o.on_mode, mode, [["Sunset", "Sunset"], ["Set time", "Set time"]]) + "</div></div>" +
-            (mode === "Set time" ? '<div class="setrow"><span class="k">On at</span>' + this._timeIn(o.on_time) + "</div>" : '<div class="note">30 minutes before sunset</div>') +
-            '<div class="setrow"><span class="k">Off</span>' + this._timeIn(o.off_time) + "</div>" +
-            (this._s(o.morning) ? '<div class="setrow"><span class="k">Mornings too</span>' + this._tgl(o.morning) + "</div>" + '<div class="note">2 hours before sunrise, off at sunrise</div>' : "") +
-            '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.brightness, num(o.brightness), [[1, "Glow"], [50, "50%"], [100, "100%"]]) + "</div>" +
-            '<div class="setrow col"><span class="k">Colour: ' + esc(col || "") + '</span><div class="swatches">' + OUT_COLOURS.map(function (x) {
-              return '<button class="sw' + (x.name === col ? " picked" : "") + '" data-setsel="' + esc(o.colour) + '" data-v="' + esc(x.name) + '" aria-label="' + esc(x.name) + '" style="--c1:' + x.c[0] + ";--c2:" + x.c[1] + '"></button>';
-            }).join("") + "</div></div></div>" });
+          summary: !this._on(o.enabled) ? "Off" : nightSum + (split && this._on(o.morning) ? " \u00b7 mornings" : ""),
+          body: () => !split ? nightBody() :
+            this._seg("outside", "side", this._outSide || "night", [["night", "Night"], ["morning", "Morning"]]).replace('class="seg2"', 'class="seg2 full"') +
+            (this._outSide === "morning" ? morningBody() : nightBody()) });
       }
       var themes = this._hass.themes || {}, curT = (this._hass.selectedTheme || {}).theme || themes.default_theme || "default";
       var tname = (n) => n === "default" ? "Home Assistant" : n;
@@ -1401,6 +1421,7 @@
         this._call("script", "turn_on", { entity_id: rm.script, variables: { mode: ds.mode } });
         this._sig = ""; this._render(); return;
       }
+      if (ds.outside) { this._outSide = ds.v; this._sig = ""; this._render(); return; }   // Night / Morning on the Outside lights page
       if (ds.setbool) { this._call("input_boolean", "toggle", { entity_id: ds.setbool }); return; }
       if (ds.setsel) { this._call("input_select", "select_option", { entity_id: ds.setsel, option: ds.v }); return; }
       if (ds.setnum) { this._call("input_number", "set_value", { entity_id: ds.setnum, value: +ds.v }); return; }
@@ -1829,6 +1850,8 @@ ha-icon { display: flex; }
 .seg2 { display: flex; background: var(--chip); border-radius: 999px; padding: 4px; gap: 4px; flex: none; }
 .seg2 button { font-size: 20px; font-weight: 800; color: var(--muted); padding: 10px 18px; border-radius: 999px; text-align: center; }
 .seg2 button.on { background: var(--accent); color: var(--on-accent); }
+.seg2.full { align-self: stretch; }
+.seg2.full button { flex: 1; }
 .days { display: flex; gap: 6px; }
 .days button { width: 46px; height: 46px; border-radius: 23px; background: var(--chip); color: var(--muted); font-size: 19px; font-weight: 800; text-align: center; }
 .days button.on { background: var(--accent); color: var(--on-accent); }
