@@ -6,7 +6,7 @@
    Lives at /config/www/homeboard-wall.js and is loaded as the dashboard resource /local/homeboard-wall.js?v=N. */
 (function () {
   "use strict";
-  var VERSION = "1.50.0";
+  var VERSION = "1.51.0";
   var CLASSIC = {
     light: { bg: "#e4e5e8", ink: "#2b2e33", muted: "#7a7f88", chip: "#d5d7db", sheet: "#eeeff1", field: "#d9dbdf", hair: "#d0d2d6", accent: "#4f7bd4", onAccent: "#ffffff" },
     dark: { bg: "#1d1e22", ink: "#e4e4e2", muted: "#8b9098", chip: "#2a2b30", sheet: "#25262b", field: "#26272c", hair: "#2c2d32", accent: "#5f86d6", onAccent: "#ffffff" }
@@ -26,7 +26,8 @@
   var SETTINGS = {
     alarm: { enabled: "input_boolean.bed_alarm", ringing: "input_boolean.bed_alarm_ringing", time: "input_datetime.bed_alarm_time", days: "input_text.bed_alarm_days",
       stop_after: "input_number.bed_alarm_stop_after", snooze: "input_number.bed_alarm_snooze", pattern: "input_select.bed_alarm_pattern",
-      snooze_timer: "timer.bed_alarm_snooze_timer", stop: "script.bed_alarm_stop", snooze_now: "script.bed_alarm_snooze", test: "script.bed_alarm_test" },
+      snooze_timer: "timer.bed_alarm_snooze_timer", stop: "script.bed_alarm_stop", snooze_now: "script.bed_alarm_snooze", test: "script.bed_alarm_test",
+      skip: "input_boolean.bed_alarm_skip" },   // skip the next alarm only (Bed Button double press after 10 PM, the phone note, or here)
     outside: { enabled: "input_boolean.outside_schedule", morning: "input_boolean.outside_morning", on_mode: "input_select.outside_on_mode", on_time: "input_datetime.outside_on_time",
       off_time: "input_datetime.outside_off_time", brightness: "input_number.outside_brightness", colour: "input_select.outside_colour",
       // the morning run's own settings (Night / Morning switch on the Outside lights page)
@@ -1191,15 +1192,19 @@
       var st = this._set(), a = st.alarm, o = st.outside, out = [], num = (id) => { var s = this._s(id); return s ? Math.round(+s.state) : ""; };
       var tm = (id) => { var s = this._s(id); if (!s) return ""; var p = String(s.state).split(":"), d = new Date(); d.setHours(+p[0], +p[1], 0, 0); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); };
       if (this._s(a.enabled)) {
-        var next = this._nextAlarm(a);
+        var next = this._nextAlarm(a), skipped = !!next && this._on(a.skip);
         out.push({ name: "Bed alarm", icon: "mdi:alarm", color: C.violet, toggle: a.enabled,
-          summary: this._on(a.ringing) ? "Shaking now" : !this._on(a.enabled) ? "Off" : next ? next.replace("Tomorrow", "Tmrw") : "No days",
+          summary: this._on(a.ringing) ? "Shaking now" : !this._on(a.enabled) ? "Off" : next ? (skipped ? "Skipped \u00b7 " : "") + next.replace("Tomorrow", "Tmrw") : "No days",
           body: () => {
             var ringing = this._on(a.ringing), snz = this._s(a.snooze_timer), snoozing = snz && snz.state === "active";
             var days = String((this._s(a.days) || {}).state || "").split(",");
             var h = "";
             if (ringing || snoozing) h += '<div class="ringbar"><b>' + (ringing ? "Shaking now" : "Snoozing") + "</b>" +
               (ringing ? '<button class="pill" data-runscript="' + esc(a.snooze_now) + '">Snooze</button>' : "") + '<button class="pill stop" data-runscript="' + esc(a.stop) + '">Stop</button></div>';
+            if (next && this._s(a.skip)) h += '<div class="card set">' +   // is the next morning's alarm on or skipped?
+              '<div class="setrow first"><span class="k">Next alarm</span><b class="nextv' + (skipped ? " off" : "") + '">' + (skipped ? "Skipped \u00b7 " : "") + esc(next) + "</b></div>" +
+              '<div class="setrow"><span class="k">Skip it</span>' + this._tgl(a.skip) + "</div>" +
+              '<div class="note">' + (skipped ? "Comes back on by itself after that morning" : "Or double-press the Bed Button after 10 PM") + "</div></div>";
             return h + '<div class="card set">' +
               '<div class="setrow first"><span class="k">Wake time</span>' + this._timeIn(a.time) + "</div>" +
               '<div class="setrow"><span class="k">Days</span><div class="days">' + DAYS.map(function (d) {
@@ -1208,7 +1213,7 @@
               '<div class="setrow"><span class="k">Pattern</span>' + this._seg("setsel", a.pattern, (this._s(a.pattern) || {}).state, [["Steady", "Steady"], ["Pulse", "Pulse"]]) + "</div>" +
               '<div class="setrow"><span class="k">Stop after</span>' + this._seg("setnum", a.stop_after, num(a.stop_after), [[5, "5"], [10, "10"], [15, "15 min"]]) + "</div>" +
               '<div class="setrow"><span class="k">Snooze</span>' + this._seg("setnum", a.snooze, num(a.snooze), [[0, "Off"], [5, "5"], [9, "9 min"]]) + "</div></div>" +
-              '<div class="note out">' + (next ? "Next: " + esc(next) : this._on(a.enabled) ? "No days picked" : "The alarm is off") + "</div>" +
+              (next && this._s(a.skip) ? "" : '<div class="note out">' + (next ? "Next: " + esc(next) : this._on(a.enabled) ? "No days picked" : "The alarm is off") + "</div>") +
               '<button class="card set wbtn" data-runscript="' + esc(a.test) + '">Test shake</button>';
           } });
       }
@@ -1868,6 +1873,8 @@ ha-icon { display: flex; }
 .seg2 button { font-size: 20px; font-weight: 800; color: var(--muted); padding: 10px 18px; border-radius: 999px; text-align: center; }
 .seg2 button.on { background: var(--accent); color: var(--on-accent); }
 .seg2.full { align-self: stretch; }
+.nextv { font-size: 24px; font-weight: 800; color: var(--ink); }
+.nextv.off { color: var(--muted); }
 .seg2.full button { flex: 1; }
 .days { display: flex; gap: 6px; }
 .days button { width: 46px; height: 46px; border-radius: 23px; background: var(--chip); color: var(--muted); font-size: 19px; font-weight: 800; text-align: center; }
