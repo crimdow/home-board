@@ -6,7 +6,7 @@
    Lives at /config/www/homeboard-wall.js and is loaded as the dashboard resource /local/homeboard-wall.js?v=N. */
 (function () {
   "use strict";
-  var VERSION = "1.48.0";
+  var VERSION = "1.49.0";
   var CLASSIC = {
     light: { bg: "#e4e5e8", ink: "#2b2e33", muted: "#7a7f88", chip: "#d5d7db", sheet: "#eeeff1", field: "#d9dbdf", hair: "#d0d2d6", accent: "#4f7bd4", onAccent: "#ffffff" },
     dark: { bg: "#1d1e22", ink: "#e4e4e2", muted: "#8b9098", chip: "#2a2b30", sheet: "#25262b", field: "#26272c", hair: "#2c2d32", accent: "#5f86d6", onAccent: "#ffffff" }
@@ -85,7 +85,8 @@
       this.attachShadow({ mode: "open" });
       this._route = ["home"];
       this._drag = null;
-      this._hold = 0;           // don't redraw until this time (a slider was just moved)
+      this._hold = 0;           // don't redraw until this time (a slider was just moved, or a tap just ended)
+      this._press = false;      // a finger is on the screen: redrawing now would swallow the tap
       this._pending = {};       // thermostat set points being nudged
       this._sig = "";
       this._look = null;
@@ -128,7 +129,7 @@
       this._idle = setInterval(() => {
         this._tellAlerts();   // "open for N minutes" grows without any state change
         if (this._route[0] !== "home" && Date.now() - (this._touched || 0) > 3 * 60000) { this._route = ["home"]; this._sig = ""; this._render(); }
-        else if ((this._route[0] === "garage" || this._route[0] === "home") && !this._drag && !this._sheet) { this._sig = ""; this._render(); }   // "open for N min", "running 32 min"
+        else if ((this._route[0] === "garage" || this._route[0] === "home") && !this._drag && !this._sheet) { this._sig = ""; this._maybeRender(); }   // "open for N min", "running 32 min"
       }, 30000);
     }
     disconnectedCallback() {
@@ -329,7 +330,17 @@
       return null;
     }
     _onCount(ids) { return ids.filter((id) => this._on(id)).length; }
-    _call(domain, service, data) { this._hass.callService(domain, service, data); }
+    _call(domain, service, data) {   // a command Home Assistant or the device refuses shows a short note instead of failing silently
+      var p = this._hass.callService(domain, service, data);
+      if (p && p.catch) p.catch((err) => {
+        var id = data && data.entity_id, s = typeof id === "string" ? this._s(id) : null;
+        var who = s && s.attributes.friendly_name ? s.attributes.friendly_name : Array.isArray(id) ? (id.length === 1 ? ((this._s(id[0]) || {}).attributes || {}).friendly_name || id[0] : id.length + " lights") : (id || domain);
+        try { console.warn("homeboard-wall: " + domain + "." + service + " failed", data, err); } catch (x) {}
+        this._toast = { text: "Didn\u2019t go through: " + who + ". Try again.", until: Date.now() + 5000 };
+        this._sig = ""; this._maybeRender();
+        clearTimeout(this._toastT); this._toastT = setTimeout(() => { this._toast = null; this._sig = ""; this._maybeRender(); }, 5100);
+      });
+    }
 
     /* ---------- redraw only when something we show changed ---------- */
     _watched() {
@@ -508,7 +519,7 @@
     _maybeRender() {
       var sig = this._watched().map((id) => { var s = this._s(id); return s ? id + s.last_updated : id; }).join("|");
       if (sig === this._sig) return;
-      if (this._drag || Date.now() < this._hold) { clearTimeout(this._later); this._later = setTimeout(() => this._maybeRender(), 600); return; }
+      if (this._drag || this._press || Date.now() < this._hold) { clearTimeout(this._later); this._later = setTimeout(() => this._maybeRender(), 300); return; }
       this._render();
     }
 
@@ -574,6 +585,7 @@
       var cams = {};
       if (this._lastRoute === r.join("/")) this.shadowRoot.querySelectorAll("img.cam").forEach((im) => { cams[im.dataset.cam] = im; });
       this.shadowRoot.innerHTML = "<style>" + CSS + "</style>" + body + (this._sheet ? this._sheetHtml() : "") +
+        (this._toast && Date.now() < this._toast.until ? '<div class="toast">' + esc(this._toast.text) + "</div>" : "") +
         '<div class="turn">' + icon("mdi:phone-rotate-portrait", 64) + "<span>Turn your phone upright</span></div>";
       this._lastRoute = r.join("/");
       var sc = this.shadowRoot.querySelector(".scroll"); if (sc) sc.scrollTop = top;
@@ -1295,6 +1307,7 @@
         this._call("input_datetime", "set_datetime", { entity_id: t.dataset.settime, time: t.value + ":00" });
       });
       root.addEventListener("pointerdown", (e) => {
+        this._press = true;   // hold redraws until the tap is over, so the button under the finger isn't replaced mid-tap
         this._touched = Date.now(); this._warmCameras();
         var wh = e.target.closest && e.target.closest(".wheel");
         if (wh) {
@@ -1312,6 +1325,7 @@
       root.addEventListener("pointermove", (e) => { if (this._wdrag) { this._wheelMove(e, false); return; } if (this._drag) { if (Math.abs(e.clientX - this._drag.x0) > 4) this._drag.moved = true; this._dragTo(e.clientX, false); } });
       var end = (e) => { if (!this._drag) return; this._dragTo(e.clientX, true); this._drag = null; this._hold = Date.now() + 2500; };
       root.addEventListener("pointerup", (e) => {
+        this._press = false; this._hold = Math.max(this._hold, Date.now() + 450);   // let the click land before any redraw
         if (this._wdrag) { this._wheelMove(e, true); this._wdrag = null; this._hold = Date.now() + 3000; this._haptic("selection"); return; }
         if (this._drag) this._haptic("selection");   // a slider was let go
         var w = this._sw; this._sw = null;
@@ -1326,7 +1340,7 @@
         }
         end(e);
       });
-      root.addEventListener("pointercancel", () => { this._drag = null; this._hold = Date.now() + 1500; });
+      root.addEventListener("pointercancel", () => { this._press = false; this._drag = null; this._hold = Date.now() + 1500; });
     }
     // the little buzz Home Assistant's own buttons give in the phone app (the app listens for this event)
     _haptic(kind) {
@@ -1866,6 +1880,7 @@ ha-icon { display: flex; }
 .ringbar .pill { background: rgba(255,255,255,.22); color: #fff; }
 .ringbar .pill.stop { background: #fff; color: ${C.violet}; }
 .pill.ran { opacity: .6; }
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 90%; background: var(--ink); color: var(--bg); font-size: 20px; font-weight: 800; padding: 14px 26px; border-radius: 999px; z-index: 60; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.25); text-align: center; }
 .card.set .pill { background: var(--chip); padding: 14px 24px; font-size: 21px; }
 .ringbar .pill { background: rgba(255,255,255,.22); color: #fff; }
 .ringbar .pill.stop { background: #fff; color: ${C.violet}; }
