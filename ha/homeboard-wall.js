@@ -6,7 +6,7 @@
    Lives at /config/www/homeboard-wall.js and is loaded as the dashboard resource /local/homeboard-wall.js?v=N. */
 (function () {
   "use strict";
-  var VERSION = "1.49.0";
+  var VERSION = "1.50.0";
   var CLASSIC = {
     light: { bg: "#e4e5e8", ink: "#2b2e33", muted: "#7a7f88", chip: "#d5d7db", sheet: "#eeeff1", field: "#d9dbdf", hair: "#d0d2d6", accent: "#4f7bd4", onAccent: "#ffffff" },
     dark: { bg: "#1d1e22", ink: "#e4e4e2", muted: "#8b9098", chip: "#2a2b30", sheet: "#25262b", field: "#26272c", hair: "#2c2d32", accent: "#5f86d6", onAccent: "#ffffff" }
@@ -31,7 +31,8 @@
       off_time: "input_datetime.outside_off_time", brightness: "input_number.outside_brightness", colour: "input_select.outside_colour",
       // the morning run's own settings (Night / Morning switch on the Outside lights page)
       m_on_mode: "input_select.outside_morning_on_mode", m_on_time: "input_datetime.outside_morning_on_time", m_off_mode: "input_select.outside_morning_off_mode",
-      m_off_time: "input_datetime.outside_morning_off_time", m_brightness: "input_number.outside_morning_brightness", m_colour: "input_select.outside_morning_colour" }
+      m_off_time: "input_datetime.outside_morning_off_time", m_brightness: "input_number.outside_morning_brightness", m_colour: "input_select.outside_morning_colour",
+      flood_night: "input_boolean.outside_flood_night", flood_morning: "input_boolean.outside_flood_morning" }
   };
   var OUT_COLOURS = [{ name: "Warm white", c: ["#ffe2b0", "#ffb35c"] }, { name: "Candlelight", c: ["#ffb347", "#ff5e00"] }].concat(SWATCHES.slice(1).map(function (x) { return { name: x.name, c: x.c }; }));
   var DAYS = [["sun", "S"], ["mon", "M"], ["tue", "T"], ["wed", "W"], ["thu", "T"], ["fri", "F"], ["sat", "S"]];
@@ -1220,6 +1221,7 @@
           '<div class="setrow first"><span class="k">On</span><div class="rowr">' + this._seg("setsel", o.on_mode, mode, [["Sunset", "Sunset"], ["Set time", "Set time"]]) + "</div></div>" +
           (mode === "Set time" ? '<div class="setrow"><span class="k">On at</span>' + this._timeIn(o.on_time) + "</div>" : '<div class="note">30 minutes before sunset</div>') +
           '<div class="setrow"><span class="k">Off</span>' + this._timeIn(o.off_time) + "</div>" +
+          (this._s(o.flood_night) ? '<div class="setrow"><span class="k">Flood light</span>' + this._tgl(o.flood_night) + "</div>" : "") +
           (!split && this._s(o.morning) ? '<div class="setrow"><span class="k">Mornings too</span>' + this._tgl(o.morning) + "</div>" + '<div class="note">2 hours before sunrise, off at sunrise</div>' : "") +
           '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.brightness, num(o.brightness), [[1, "Glow"], [50, "50%"], [100, "100%"]]) + "</div>" +
           swatches(o.colour, col) + "</div>";
@@ -1232,6 +1234,7 @@
               (mOn === "Set time" ? '<div class="setrow"><span class="k">On at</span>' + this._timeIn(o.m_on_time) + "</div>" + '<div class="note">Only while it\u2019s still dark</div>' : '<div class="note">2 hours before sunrise</div>') +
               '<div class="setrow"><span class="k">Off</span><div class="rowr">' + this._seg("setsel", o.m_off_mode, mOff, [["Sunrise", "Sunrise"], ["Set time", "Set time"]]) + "</div></div>" +
               (mOff === "Set time" ? '<div class="setrow"><span class="k">Off at</span>' + this._timeIn(o.m_off_time) + "</div>" : "") +
+              (this._s(o.flood_morning) ? '<div class="setrow"><span class="k">Flood light</span>' + this._tgl(o.flood_morning) + "</div>" : "") +
               '<div class="setrow"><span class="k">Brightness</span>' + this._seg("setnum", o.m_brightness, num(o.m_brightness), [[1, "Glow"], [50, "50%"], [100, "100%"]]) + "</div>" +
               swatches(o.m_colour, (this._s(o.m_colour) || {}).state)) + "</div>";
         };
